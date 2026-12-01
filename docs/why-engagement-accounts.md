@@ -80,7 +80,7 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 
 ### Use Case 1: Marketplace escrowed purchase (`marketplace-escrow@1`), flagship demo
 
-**Status: verified on XRPL Testnet, 23/23.** On a dispute or missed deadline, the arbiter plus either party can sign. A missed deadline is signed live, and the payout still goes to the winner. This is the deal the Clip 3 script walks through.
+**Status: verified on XRPL Testnet, 23/23.** On a missed deadline, the arbiter plus either party can sign live, and the payout still goes to the winner. On a dispute, the arbiter plus the party the ruling favors can sign. This is the deal the Clip 3 script walks through.
 
 - **Deal shape:** A buyer's agent buys an item from a seller. The full price is locked in the engagement account at open, under a signed buyer mandate that names the seller and a maximum amount.
 - **Roles and attester:** buyer agent, seller, a **carrier** named at open as the shipment attester, the policy co-signer, and an accredited arbiter.
