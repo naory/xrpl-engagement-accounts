@@ -45,7 +45,8 @@ jobs:
             local boot=""
             local tmp=""
             local body="$src"
-            if grep -q 'data-theme-boot' "$src"; then
+            # File must open with the boot script, matching splitThemeBoot's /^<script data-theme-boot>/.
+            if [ "$(head -n 1 "$src")" = '<script data-theme-boot>' ]; then
               boot=$(sed -n '1,/<\/script>/p' "$src")
               tmp=$(mktemp)
               sed '1,/<\/script>/d' "$src" > "$tmp"

@@ -6,7 +6,7 @@ The run is `npm run demo:marketplace-escrow-dispute` on XRPL Testnet. The co-sig
 
 Timers in this run are shortened for Testnet: ship 45 s, inspect 110 s, ruling 20 s, alert repeat 15 s. The shipped template uses 72 h, 10 d and 5 d, with a 24 h repeat.
 
-v4 signs missed deadlines live. The open books no Tickets and stores no pre-signed transactions. The reserve is 1.4 XRP. `parties.principal` (the buyer) signs `party.mandate/1`. Option (a): the arbiter plus either party can sign a default, and the payout is still checked for the winner.
+v4 signs missed deadlines live. The open books no Tickets and stores no pre-signed transactions. The reserve is 1.4 XRP. `parties.principal` (the buyer) signs `party.mandate/1`. On a missed deadline, the arbiter plus either party can sign a default, and the payout is still checked for the winner.
 
 1. Open. The buyer has signed `party.mandate/1`, naming the seller as payee with a 2 RLUSD maximum. The open batch funds 2 RLUSD and sets the 3/3/4/2 signer list with quorum 7. It books no Tickets. The carrier is named on the deal.
 2. The stand-in carrier records `shipping.shipped/1`. The co-signer receipts it.
