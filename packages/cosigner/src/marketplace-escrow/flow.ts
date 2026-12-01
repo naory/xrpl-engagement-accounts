@@ -237,7 +237,7 @@ export class MarketplaceEscrowFlow {
   /**
    * A missed deadline, signed live on the account Sequence. The refund is one sweep to the buyer.
    * The release pays the seller the price less the fee, and sweeps any surplus to the buyer.
-   * The arbiter signs with either party (Option a). `signer` defaults to the winning party.
+   * On a missed deadline the arbiter signs with either party. `signer` defaults to the winning party.
    * No co-signer signature: enforcement is advisory.
    */
   async timeoutSettle(kind: 'refund' | 'release', signer?: Wallet): Promise<MarketplaceStepResult> {

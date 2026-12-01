@@ -225,7 +225,7 @@ try {
             <div><dt>Non-custodial isolation</dt><dd>Yes: one account per deal, master key disabled</dd></div>
             <div><dt>Policy gate before release</dt><dd>The co-signer checks a versioned policy before it signs</dd></div>
             <div><dt>Dispute recourse</dt><dd>A bonded dispute, ruled by an accredited arbiter</dd></div>
-            <div><dt>Custom smart-contract risk</dt><dd>None: native XRPL features only<sup><a href="#custom-smart-contract-risk">1</a></sup></dd></div>
+            <div><dt>Custom smart-contract risk</dt><dd>None: native XRPL features only<sup><a id="custom-smart-contract-risk-ref" href="#custom-smart-contract-risk">1</a></sup></dd></div>
             <div><dt>Variable / delayed settlement</dt><dd>Yes: the exact split is built live at close, and surplus is swept back</dd></div>
             <div><dt>Setup / reserve overhead</dt><dd>1.4 XRP refundable reserve, about 0.2 XRP burned at close</dd></div>
           </dl>
@@ -236,7 +236,7 @@ try {
       <p class="why-prose" data-why-prose="custodial" hidden>Holding user funds brings custody, commingling, and the regulatory exposure that comes with them. Engagement accounts isolate each deal in its own ledger account, and the template validator rejects any template where a service-run signer reaches quorum alone. Neither the platform nor any single party can move the money.</p>
       <p class="why-prose" data-why-prose="evm" hidden>Each new deal shape means custom code to write, audit, deploy, and upgrade, and every line is attack surface. Engagement accounts use only native XRPL features — SignerList multisig, master-key disable, Batch, Credentials, and AccountDelete — with no custom on-chain code. Deal logic lives in declarative templates and versioned policies the co-signer evaluates.</p>
       <p class="why-prose" data-why-prose="card" hidden>Card disputes give real recourse, but they were built for human consumers: slow cycles, friendly fraud, no programmable agent mandate (“this agent may pay this seller at most this amount”), and no instant stablecoin settlement. Engagement accounts keep the useful part, a neutral party who can reverse a bad outcome, and make it programmable for agents.</p>
-      <p class="why-note" id="custom-smart-contract-risk"><sup>1</sup> This holds for today's design. On-ledger policy logic would add custom-code risk.</p>
+      <p class="why-note" id="custom-smart-contract-risk"><sup>1</sup> This holds for today's design. On-ledger policy logic would add custom-code risk. <a href="#custom-smart-contract-risk-ref" aria-label="Back to custom smart-contract risk">↩</a></p>
     </div>
 
     <div class="panel">

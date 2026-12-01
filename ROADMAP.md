@@ -47,7 +47,7 @@ Product build-out already queued:
 
 ## Marketplace escrow follow-ups
 
-Not in v4.1.1. `marketplace-escrow@1` ships Option (a), policy `pol_marketplace-escrow@1.1.0`, zero Tickets, and live timeout signing. Spec: [docs/specs/marketplace-escrow-at-1.md](docs/specs/marketplace-escrow-at-1.md).
+Not in v4.1.1. `marketplace-escrow@1` ships policy `pol_marketplace-escrow@1.1.0`, zero Tickets, and live timeout signing by the arbiter plus either party. Spec: [docs/specs/marketplace-escrow-at-1.md](docs/specs/marketplace-escrow-at-1.md).
 
 - **`terms.mandator`.** v1 reads `claim.payee` and `claim.maximum`, and the mandate signer must be `parties.principal`. A mandator who is not the principal would need a typed term, a neutrality check, and `attester == mandator`.
 - **`baseline@1.3.0`.** Rename `presignedStages` and move the live-expiry check into baseline. Today MR0 and ML0 live on `pol_marketplace-escrow@1.1.0` because baseline `1.2.0` exempts `presignedStages` from the expiry check.

@@ -2,6 +2,7 @@
 // It must not call the network, and it must not carry process notes.
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { pageHtml, splitThemeBoot } from '../src/page-shell.ts'
 
 const repo = new URL('../../../', import.meta.url)
 
@@ -12,6 +13,18 @@ function read(rel: string): string {
 const why = read('packages/web/public/why.html')
 const demo = read('packages/web/public/index.html')
 const landing = read('packages/web/public/landing.html')
+
+function plain(text: string): string {
+  return text
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/[ \t]*\n[ \t]*/g, '\n')
+    .replace(/\n{2,}/g, '\n')
+    .trim()
+}
 
 function nav(html: string): string {
   const start = html.indexOf('<nav class="sitenav"')
@@ -80,6 +93,34 @@ describe('why page', () => {
     expect(landing).toContain('window.__HOME_URL__')
     expect(landing).toContain('window.__WHY_URL__')
     expect(landing).toContain('window.__DEMO_URL__')
+    expect(landing).toContain('id="navDemo" href="demo.html"')
+    expect(landing).toContain('id="demoBtn" href="demo.html"')
+  })
+
+  it('keeps the on-ledger policy prose identical in the doc and the page', () => {
+    const doc = read('docs/why-engagement-accounts.md')
+    const md = doc.match(/## 4\. Future: on-ledger policy\n\n([\s\S]*?)\n\n## /)
+    const block = why.match(/id="future-on-ledger-policy">([\s\S]*?)\n    <\/div>/)
+    expect(md, 'markdown section missing').toBeTruthy()
+    expect(block, 'html section missing').toBeTruthy()
+    const paras = [...block![1].matchAll(/<p class="why-note"[^>]*>([\s\S]*?)<\/p>/g)].map((m) => m[1])
+    expect(paras.length).toBeGreaterThan(0)
+    expect(plain(paras.join('\n\n'))).toBe(plain(md![1]))
+    expect(plain(md![1])).toContain('A policy check still runs before every spend.')
+  })
+
+  it('puts the theme-boot script in the head of the served page', () => {
+    const { boot, body } = splitThemeBoot(why)
+    expect(boot.startsWith('<script data-theme-boot>')).toBe(true)
+    expect(body.startsWith('<script data-theme-boot>')).toBe(false)
+    const doc = pageHtml(why, '<script>window.__WHY_URL__="/why"</script>')
+    const head = doc.slice(doc.indexOf('<head>'), doc.indexOf('</head>'))
+    const servedBody = doc.slice(doc.indexOf('<body>'))
+    expect(head).toContain('<script data-theme-boot>')
+    expect(head).toContain('document.documentElement.setAttribute("data-theme"')
+    expect(head.indexOf('data-theme-boot')).toBeLessThan(head.indexOf('name="viewport"'))
+    expect(servedBody).not.toContain('data-theme-boot')
+    expect(servedBody).toContain('id="future-on-ledger-policy"')
   })
 
   it('serves /why and publishes why.html with the same URL hooks', () => {
