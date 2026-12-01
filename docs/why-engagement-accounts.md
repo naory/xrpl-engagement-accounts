@@ -17,9 +17,11 @@ An **Engagement Account** is an ordinary XRPL account created for **one deal** a
 | **Non-custodial isolation** | Yes, but funds leave immediately | Yes | No: the platform holds pooled funds | Yes, per contract | No: card networks and banks are the intermediaries | **Yes: one account per deal, master key disabled** |
 | **Policy gate before release** | None | None: release rests on a time or crypto-condition | Platform's internal rules, off-ledger | Whatever the contract code checks | Issuer risk rules, not agent mandates | **Co-signer checks a versioned policy before it signs** |
 | **Dispute recourse** | None: settlement is final | None: no judged outcome | Platform decides | Only if it was coded in | Yes, through slow consumer chargeback cycles | **Bonded dispute, ruled by an accredited arbiter** |
-| **Custom smart-contract risk** | None | None | None on-chain; operational and custody risk instead | High: custom code to write, audit and upgrade | None | **None: native XRPL features only** |
+| **Custom smart-contract risk** | None | None | None on-chain; operational and custody risk instead | High: custom code to write, audit and upgrade | None | **None: native XRPL features only**[^custom-code] |
 | **Variable / delayed settlement** | No | All-or-nothing to one destination | Yes | Yes, if coded | Holds and partial captures, built for card payments | **Yes: exact split built live at close, surplus swept back** |
 | **Setup / reserve overhead** | Lowest | Low | Platform overhead plus compliance | Gas plus audit cost per deal shape | Card network and acquirer fees | **1.4 XRP refundable reserve, ~0.2 XRP burned at close** |
+
+[^custom-code]: This holds for today's design. On-ledger policy logic would add custom-code risk.
 
 **Plain x402 / direct stablecoin transfer.** The right tool for instant micro-payments, and we keep using it there. It settles with finality: no delivery check, no refund, no dispute. If fulfillment can fail after payment, the buyer carries all the risk.
 
@@ -64,7 +66,15 @@ Figures assume today's network reserves (1 XRP base, 0.2 XRP per owned object), 
 - **Cure windows:** an optional grace period agreed at open, during which the co-signer warns the side that missed a deadline before the default falls due. Documented as a future template option, not in current templates.
 - **What gets simpler later, XLS-68 sponsored fees and reserves:** an XRPL amendment that would let the service carry every XRP cost so parties only handle the stablecoin. **Not live on mainnet today**; on our roadmap, pending activation.
 
-## 4. Use cases
+## 4. Future: on-ledger policy
+
+Today, the policy co-signer enforces the mandate off-ledger and must be online to co-sign. The XRP Ledger enforces the signer quorum. A normal close waits on that co-signature.
+
+The next step, once XRPL has programmability, is to move those mandate checks onto the account itself. SmartEscrow and the WASM VM (XLS-100 and XLS-102) and XLS-101 smart contracts are still in development or draft and are not on mainnet. The plan is to put the budget caps, the payee allowlist, the per-payment limits, and the time windows on the account, so the ledger rejects a non-compliant payment before it goes through and the co-signer leaves the hot path. A policy check still runs before every spend.
+
+Delivery facts still arrive as signed attestations, and dispute rulings stay with the arbiter. Xahau Hooks already show this pattern, but the project stays on XRPL for RLUSD, AccountDelete, and Batch close.
+
+## 5. Use cases
 
 All six share one engine: a per-deal account, a co-signer policy gate, neutral attesters, timers with default outcomes, and an arbiter. Settlement is in RLUSD.
 
@@ -126,13 +136,13 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 - **Deadlines and outcomes:** a transfer-by deadline. A missed transfer refunds the buyer, and a confirmed transfer releases payment. An optional holdback runs as a second engagement opened at the same time.
 - **Why an Engagement Account wins:** fraud risk is high and proof of transfer is clean and external; neither side goes first on trust, and a contested transfer has a clear route to the arbiter.
 
-## 5. When not to use an Engagement Account
+## 6. When not to use an Engagement Account
 
 - **Sub-$20 micro-payments and instant, atomic API calls.** Plain x402 is simpler and cheaper. A refundable reserve and a ~0.2 XRP close fee only make sense when the deal is large enough and fulfillment is delayed.
 - **Subjective, in-person services with no neutral witness.** If no attester can say whether the service happened, every deadline becomes one side's word against the other's. Timeouts can't be automated cleanly, and every case ends up with the arbiter.
 - **On-ledger swaps or mass-market consumer sales.** An atomic Batch or DEX offer already handles the first; existing card protections serve thousands of small buyers better than per-buyer accounts.
 
-## 6. See it, then pilot it
+## 7. See it, then pilot it
 
 The demo package is a **three-clip walkthrough on XRPL Testnet**:
 

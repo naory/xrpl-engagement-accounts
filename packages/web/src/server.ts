@@ -48,9 +48,19 @@ async function readBody<T = Record<string, unknown>>(req: http.IncomingMessage):
   return (chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}) as T
 }
 
+// A fragment may open with <script data-theme-boot>. That script belongs in <head>, so the
+// saved or preferred theme is set before the body is parsed.
+const THEME_BOOT = /^<script data-theme-boot>[\s\S]*?<\/script>\r?\n?/
+
+function splitThemeBoot(fragment: string): { boot: string; body: string } {
+  const match = THEME_BOOT.exec(fragment)
+  if (!match) return { boot: '', body: fragment }
+  return { boot: match[0].trimEnd(), body: fragment.slice(match[0].length) }
+}
+
 function servePage(res: http.ServerResponse, file: string, inject: string): void {
-  const fragment = fs.readFileSync(file, 'utf8')
-  const doc = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Engagement Accounts</title>${inject}</head><body>${fragment}</body></html>`
+  const { boot, body } = splitThemeBoot(fs.readFileSync(file, 'utf8'))
+  const doc = `<!doctype html><html lang="en"><head><meta charset="utf-8">${boot}<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Engagement Accounts</title>${inject}</head><body>${body}</body></html>`
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
   res.end(doc)
 }
