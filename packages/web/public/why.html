@@ -1,4 +1,11 @@
-<meta charset="utf-8">
+<script data-theme-boot>
+try {
+  var saved = localStorage.getItem("eng-theme");
+  var preferLight = window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches;
+  var theme = saved || (preferLight ? "light" : "dark");
+  if (theme) document.documentElement.setAttribute("data-theme", theme);
+} catch (e) {}
+</script>
 <title>Why Engagement Accounts</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -132,7 +139,7 @@
     <nav class="sitenav" aria-label="Pages">
       <a id="navOverview" href="landing.html">Overview</a>
       <a id="navWhy" href="why.html" aria-current="page">Why Engagement Accounts</a>
-      <a id="navDemo" href="index.html">Demo</a>
+      <a id="navDemo" href="demo.html">Demo</a>
     </nav>
     <button class="iconbtn" id="theme" title="Toggle theme" aria-label="Toggle light/dark">◐</button>
   </header>
@@ -218,7 +225,7 @@
             <div><dt>Non-custodial isolation</dt><dd>Yes: one account per deal, master key disabled</dd></div>
             <div><dt>Policy gate before release</dt><dd>The co-signer checks a versioned policy before it signs</dd></div>
             <div><dt>Dispute recourse</dt><dd>A bonded dispute, ruled by an accredited arbiter</dd></div>
-            <div><dt>Custom smart-contract risk</dt><dd>None: native XRPL features only</dd></div>
+            <div><dt>Custom smart-contract risk</dt><dd>None: native XRPL features only<sup><a href="#custom-smart-contract-risk">1</a></sup></dd></div>
             <div><dt>Variable / delayed settlement</dt><dd>Yes: the exact split is built live at close, and surplus is swept back</dd></div>
             <div><dt>Setup / reserve overhead</dt><dd>1.4 XRP refundable reserve, about 0.2 XRP burned at close</dd></div>
           </dl>
@@ -229,6 +236,7 @@
       <p class="why-prose" data-why-prose="custodial" hidden>Holding user funds brings custody, commingling, and the regulatory exposure that comes with them. Engagement accounts isolate each deal in its own ledger account, and the template validator rejects any template where a service-run signer reaches quorum alone. Neither the platform nor any single party can move the money.</p>
       <p class="why-prose" data-why-prose="evm" hidden>Each new deal shape means custom code to write, audit, deploy, and upgrade, and every line is attack surface. Engagement accounts use only native XRPL features — SignerList multisig, master-key disable, Batch, Credentials, and AccountDelete — with no custom on-chain code. Deal logic lives in declarative templates and versioned policies the co-signer evaluates.</p>
       <p class="why-prose" data-why-prose="card" hidden>Card disputes give real recourse, but they were built for human consumers: slow cycles, friendly fraud, no programmable agent mandate (“this agent may pay this seller at most this amount”), and no instant stablecoin settlement. Engagement accounts keep the useful part, a neutral party who can reverse a bad outcome, and make it programmable for agents.</p>
+      <p class="why-note" id="custom-smart-contract-risk"><sup>1</sup> This holds for today's design. On-ledger policy logic would add custom-code risk.</p>
     </div>
 
     <div class="panel">
@@ -258,8 +266,15 @@
       </div>
     </div>
 
+    <div class="panel" id="future-on-ledger-policy">
+      <div class="ptitle"><span class="n">03</span> Future: on-ledger policy</div>
+      <p class="why-note" style="margin-top:0">Today, the policy co-signer enforces the mandate off-ledger and must be online to co-sign. The XRP Ledger enforces the signer quorum. A normal close waits on that co-signature.</p>
+      <p class="why-note">The next step, once XRPL has programmability, is to move those mandate checks onto the account itself. SmartEscrow and the WASM VM (XLS-100 and XLS-102) and XLS-101 smart contracts are still in development or draft and are not on mainnet. The plan is to put the budget caps, the payee allowlist, the per-payment limits, and the time windows on the account, so the ledger rejects a non-compliant payment before it goes through and the co-signer leaves the hot path. A policy check still runs before every spend.</p>
+      <p class="why-note">Delivery facts still arrive as signed attestations, and dispute rulings stay with the arbiter. Xahau Hooks already show this pattern, but the project stays on XRPL for RLUSD, AccountDelete, and Batch close.</p>
+    </div>
+
     <div class="panel">
-      <div class="ptitle"><span class="n">03</span> Six use cases, one engine</div>
+      <div class="ptitle"><span class="n">04</span> Six use cases, one engine</div>
       <p class="why-note" style="margin-top:0">All six use a per-deal account, a co-signer policy gate, neutral attesters, timers with default outcomes, and an arbiter. Settlement is in RLUSD.</p>
       <div class="why-cases" style="margin-top:12px">
         <article class="why-case flagship">
@@ -317,7 +332,6 @@
 <script>
 (function(){
   "use strict";
-  try { var sv = localStorage.getItem("eng-theme"); if (sv) document.documentElement.setAttribute("data-theme", sv); } catch (e) {}
   var theme = document.getElementById("theme");
   if (theme) theme.addEventListener("click", function(){
     var cur = document.documentElement.getAttribute("data-theme");

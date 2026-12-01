@@ -22,7 +22,14 @@ function nav(html: string): string {
 
 describe('why page', () => {
   it('holds the comparison, economics, use cases, and the GitHub doc link', () => {
-    expect(why.startsWith('<meta charset="utf-8">')).toBe(true)
+    expect(why.startsWith('<script data-theme-boot>')).toBe(true)
+    expect(why).not.toContain('<meta charset')
+    expect(why).toContain('id="navDemo" href="demo.html"')
+    expect(why).toContain('id="future-on-ledger-policy"')
+    expect(why).toContain('Future: on-ledger policy')
+    expect(why).toContain('A policy check still runs before every spend.')
+    expect(why).toContain("This holds for today's design. On-ledger policy logic would add custom-code risk.")
+    expect(why).toContain('None: native XRPL features only')
     expect(why).toContain('<section class="why" id="why"')
     for (const label of ['Plain x402', 'Native XRPL Escrow', 'Custodial', 'EVM Escrow', 'Card Rails']) {
       expect(why).toContain(`>${label}</button>`)
