@@ -152,8 +152,13 @@ export function verifyStatements(
     if (meta.maxLagSecs != null && lagClock - observed > meta.maxLagSecs * 1000) { reject(s, 'STALE'); continue }
     if (s.validUntil && Date.parse(s.validUntil) <= now) { reject(s, 'EXPIRED'); continue }
     // 10: self-attestation. A party's key signing for a named attester is the same thing:
-    // the seller listed as the registry, or the seller's key installed as that account's RegularKey.
-    const isParty = partyRoles(s.attester.account).length > 0 || partyRoles(v.signerAddress).length > 0
+    // the seller listed as the registry, the seller's address as that account's RegularKey,
+    // or a third address that is a party's RegularKey (and the registry's).
+    const signerIsPartyKey = Object.values(eng.parties).some((party) => {
+      const acct = ledger.accounts[party]
+      return acct?.exists === true && typeof acct.regularKey === 'string' && acct.regularKey === v.signerAddress
+    })
+    const isParty = partyRoles(s.attester.account).length > 0 || partyRoles(v.signerAddress).length > 0 || signerIsPartyKey
     if (isParty && meta.selfAttest === 'never') { reject(s, 'SELF_ATTESTED'); continue }
     // 12: consumption of single-use statements
     if (meta.singleUse && eng.consumed?.includes(s.id)) { reject(s, 'CONSUMED'); continue }
