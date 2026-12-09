@@ -135,7 +135,7 @@ The open Batch is Payment (buyer, via BatchSigners), then `SignerListSet` (3/3/4
 | `dispute.refund` / `dispute.release` | Arbiter rules | arbiter + buyer / arbiter + seller | unchanged | `none`, `requires: "ruling"` | none |
 
 **Why the defaults are advisory.**
-- Arbiter + party already reaches 7, so V12 rejects declaring `ledger` (`template.ts:268-275`).
+- Arbiter + party already reaches 7, so V12 rejects declaring `ledger` (`packages/core/src/template.ts:279-289`).
 - `signsStage` gives advisory stages a signed decision record and no ledger signature (`packages/cosigner/src/service.ts:1024-1032`, `:996`).
 - This is the same pattern as hotel's advisory `ruling.default` (`policies/hotel@2.0.0.json:435-436`; `packages/cosigner/src/hotel/flow.ts:430-442`).
 
@@ -168,7 +168,7 @@ ledger: Batch tesSUCCESS → payouts, trust line removed, AccountDelete → noti
 
 **Repeats and log growth.**
 - The notice is re-sent every `params.timeoutRepeat` (proposed 24 h, like `rulingOverdueRepeat`), with bounded webhook retry on the `noteAlertDelivery` pattern (`service.ts:1159-1182`), until the account is deleted.
-- A re-send with an identical fingerprint (`outcome + facts`) isn't written to the decision log again. That's the same approach as `logTickRefusal` (`service.ts:896-907`).
+- A re-send with an identical fingerprint (`outcome + facts`) isn't written to the decision log again. That's the same approach as `logTickRefusal` (`packages/cosigner/src/service.ts:954-964`).
 - **`decide()` runs only on proposal pull**, so a deal waiting on an offline party doesn't add a decision record every round. This fixes [DL]'s log-growth item.
 
 ### 3.3 Proposal: exact bytes and validity
