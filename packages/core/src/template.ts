@@ -377,6 +377,12 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
       if (typeof proof.passValue !== 'string' || proof.passValue.length === 0) err('V18', 'deliveryProof.passValue must be a non-empty string')
       if (proof.onFail !== 'dispute') err('V18', `deliveryProof.onFail ${JSON.stringify(proof.onFail ?? null)} must be "dispute" when a pass value is set`)
     }
+    if (proof.onFail === 'dispute' && !t.dispute) err('V18', 'deliveryProof.onFail "dispute" needs a dispute block, so a failed proof has a ruling case')
+    // Without a shipBy window the proof can be receipted after the refund is due and cancel it.
+    if (shipDeal && typeof proof.statementType === 'string' && STATEMENT_TYPE.test(proof.statementType)) {
+      const aimedAtShip = Object.entries(t.attestationWindows ?? {}).some(([key, timer]) => key.split('#')[0] === proof.statementType && timer === 'shipBy')
+      if (!aimedAtShip) err('V18', `deliveryProof.statementType ${proof.statementType} needs an attestationWindows entry aimed at shipBy, or a proof posted after shipBy could cancel a refund that is already due`)
+    }
   }
 
   // V15: every arbiter role opts into the service's accreditation gate (the co-signer registers a deal only when

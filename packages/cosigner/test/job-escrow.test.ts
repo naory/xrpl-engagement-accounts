@@ -162,16 +162,23 @@ describe('job-escrow@1 co-signer', () => {
     expect(await svc.timeouts(ENG)).toBeNull()
     const proposed = await svc.proposeTimeout(ENG, 'default.release')
     expect(proposed.decision).toBe('REFUSE')
-    expect(proposed.failing).toContain('NOT_DUE')
+    expect(proposed.failing).toEqual(['AWAITING_RULING'])
     const refund = await svc.proposeTimeout(ENG, 'default.refund')
     expect(refund.decision).toBe('REFUSE')
-    expect(refund.failing).toContain('NOT_DUE')
+    expect(refund.failing).toEqual(['AWAITING_RULING'])
 
     const verdict = await svc.verifyTimeout(ENG, {
       outcome: 'default.release', tx: releaseExact(), builtAtLedger: LEDGER_INDEX,
       statements: svc.statements(ENG), partyAccount: W.atlas.address,
     })
     expect(verdict).toEqual({ ok: false, check: 5, reason: 'VERIFICATION_FAILED' })
+    const refundVerdict = await svc.verifyTimeout(ENG, {
+      outcome: 'default.refund', tx: releaseExact(), builtAtLedger: LEDGER_INDEX,
+      statements: svc.statements(ENG), partyAccount: W.dana.address,
+    })
+    expect(refundVerdict).toEqual({ ok: false, check: 5, reason: 'VERIFICATION_FAILED' })
+    const page = await svc.overdue(ENG)
+    expect(page?.alert).toBe('RULING_OVERDUE')
 
     const decided = await svc.decide({ engagementId: ENG, stage: 'default.release', tx: releaseExact() })
     expect(decided.decision).toBe('REFUSE')

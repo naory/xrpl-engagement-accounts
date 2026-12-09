@@ -54,7 +54,7 @@ The floors are policy params: `minShipWindow` 86400s and `minInspectGap` 604800s
 - One certificate. A second is `ALREADY_SHIPPED`.
 - `claim.result == "pass"` is a pass. Anything else, including `"fail"`, is a fail (`passValue` (`templates/job-escrow@1.json:109`), `onFail` (`templates/job-escrow@1.json:110`)).
 - A fail blocks `default.release` (`VERIFICATION_FAILED` (`policies/job-escrow@1.0.0.json:126`), and the arbiter's check 5, `VERIFICATION_FAILED` (`packages/cosigner/src/timeout-arbiter.ts:117`)).
-- A fail also blocks `default.refund`. The case opens at the certificate's `issuedAt` (`verificationFailedAt` (`packages/cosigner/src/service.ts:1390`)). The arbiter can rule. The overdue page fires. The fail does not refund by itself.
+- A fail also blocks `default.refund`. The case opens at the certificate's `issuedAt` (`verificationFailedAt` (`packages/cosigner/src/service.ts:1390`)). `proposeTimeout` returns `AWAITING_RULING`, not `NOT_DUE`. The arbiter can rule. The overdue page fires. The fail does not refund by itself.
 - A pass with no bonded dispute releases after `inspectBy`.
 
 ## What this does not enforce
