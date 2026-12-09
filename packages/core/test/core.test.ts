@@ -284,13 +284,16 @@ describe('template validator', () => {
   })
   it('V18: the delivery proof statement is windowed to shipBy', () => {
     const v18 = (t: Template) => validateTemplate(t).errors.filter((e) => e.id === 'V18').map((e) => e.message)
-    const need = 'deliveryProof.statementType shipping.shipped/1 needs an attestationWindows entry aimed at shipBy, or a proof posted after shipBy could cancel a refund that is already due'
+    const need = 'deliveryProof.statementType shipping.shipped/1: every attestationWindows entry for that type must target shipBy, and there must be at least one'
     const gone = marketplace()
     delete gone.attestationWindows!['shipping.shipped/1']
     expect(v18(gone)).toEqual([need])
     const later = marketplace()
     later.attestationWindows!['shipping.shipped/1'] = 'inspectBy'
     expect(v18(later)).toEqual([need])
+    const mixed = marketplace()
+    mixed.attestationWindows!['shipping.shipped/1#late'] = 'inspectBy'
+    expect(v18(mixed)).toEqual([need])
     const phased = marketplace()
     delete phased.attestationWindows!['shipping.shipped/1']
     phased.attestationWindows!['shipping.shipped/1#recorded'] = 'shipBy'
