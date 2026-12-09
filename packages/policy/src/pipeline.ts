@@ -70,7 +70,41 @@ function credentialValid(ledger: LedgerSnapshot, issuer: string, subject: string
   )
 }
 
-export function verifyStatements(statements: Statement[], eng: EngagementRecord, ledger: LedgerSnapshot): PipelineResult {
+/** A receipted statement's anchor. `receivedAt` is the co-signer's receipt time, not the evaluation ledger. */
+export interface ReceiptAnchor {
+  receivedAt: string
+  /** True when the attester account is one of the deal's parties. Party statements keep the decision-time key check. */
+  attesterIsParty: boolean
+  /**
+   * Public key on the receipted statement. When set, a re-signed copy of the same id does not skip
+   * the key check: the skip belongs to the signer that was authorized at receipt.
+   */
+  signerPublicKey?: string
+}
+
+/**
+ * AttesterTerms type allowlist. An account named by no entry is unrestricted here. An account named
+ * by several entries may post a type when any of those entries allows it (an entry with no `types`
+ * allows every type).
+ */
+export function attesterTypeAllowed(attesters: EngagementRecord['attesters'], account: string, type: string): boolean {
+  const named = Object.values(attesters ?? {}).filter((t) => t.accounts?.includes(account))
+  if (named.length === 0) return true
+  return named.some((t) => !t.types || t.types.includes(type))
+}
+
+function windowGovernedType(windows: Record<string, string> | undefined, type: string): boolean {
+  if (!windows) return false
+  return Object.keys(windows).some((k) => k === type || k.startsWith(`${type}#`))
+}
+
+export function verifyStatements(
+  statements: Statement[],
+  eng: EngagementRecord,
+  ledger: LedgerSnapshot,
+  receipted?: ReadonlyMap<string, ReceiptAnchor>,
+  attestationWindows?: Record<string, string>,
+): PipelineResult {
   const verified: VerifiedStatement[] = []
   const rejected: StatementRejection[] = []
   const reject = (s: Statement, code: string) => rejected.push({ id: s?.id ?? '(none)', type: s?.type, code })
@@ -84,8 +118,17 @@ export function verifyStatements(statements: Statement[], eng: EngagementRecord,
     if (!meta) { reject(s, 'UNKNOWN_TYPE'); continue }
     const v = verifyStatement(s)
     if (!v.ok) { reject(s, v.reason); continue }
+    if (s.attester?.account && !attesterTypeAllowed(eng.attesters, s.attester.account, s.type)) { reject(s, 'TYPE_NOT_ALLOWED'); continue }
+    // A receipted window-governed statement is fresh against its receipt, and a non-party attester's key
+    // was already checked then. Party statements, and anything not window-governed, stay on this ledger.
+    // The skip is tied to the receipted signer when the anchor records one.
+    const anchor = s?.id ? receipted?.get(s.id) : undefined
+    const windowed = Boolean(anchor && windowGovernedType(attestationWindows, s.type))
+    const receivedAt = anchor ? Date.parse(anchor.receivedAt) : Number.NaN
+    const sameSigner = anchor?.signerPublicKey == null || anchor.signerPublicKey === s.proof?.publicKey
+    const skipKey = windowed && anchor != null && !anchor.attesterIsParty && !Number.isNaN(receivedAt) && sameSigner
     // 5: key authorized for the attester account (trust ledger = evaluation ledger when unanchored)
-    if (!keyAuthorized(ledger, s.attester.account, v.signerAddress)) { reject(s, 'KEY_NOT_AUTHORIZED'); continue }
+    if (!skipKey && !keyAuthorized(ledger, s.attester.account, v.signerAddress)) { reject(s, 'KEY_NOT_AUTHORIZED'); continue }
     // 6–7: roles: party roles, plus attester roles from the deal terms (with accreditation if required)
     const roles = partyRoles(s.attester.account)
     let accreditationFailed = false
@@ -105,10 +148,14 @@ export function verifyStatements(statements: Statement[], eng: EngagementRecord,
     const observed = Date.parse(s.observedAt)
     if (Number.isNaN(issued) || Number.isNaN(observed)) { reject(s, 'MALFORMED'); continue }
     if (issued > now + CLOCK_SKEW_SECS * 1000 || observed > issued + CLOCK_SKEW_SECS * 1000) { reject(s, 'FUTURE_DATED'); continue }
-    if (meta.maxLagSecs != null && now - observed > meta.maxLagSecs * 1000) { reject(s, 'STALE'); continue }
+    const lagClock = windowed && !Number.isNaN(receivedAt) ? receivedAt : now
+    if (meta.maxLagSecs != null && lagClock - observed > meta.maxLagSecs * 1000) { reject(s, 'STALE'); continue }
     if (s.validUntil && Date.parse(s.validUntil) <= now) { reject(s, 'EXPIRED'); continue }
-    // 10: self-attestation
-    const isParty = partyRoles(s.attester.account).length > 0
+    // 10: self-attestation. A party's key signing for a named attester is the same thing:
+    // the seller listed as the registry, or the seller's address installed as that account's RegularKey.
+    // A party's own RegularKey is not read here: any account can point it at any address,
+    // so it would let a party get the registry's genuine statement refused.
+    const isParty = partyRoles(s.attester.account).length > 0 || partyRoles(v.signerAddress).length > 0
     if (isParty && meta.selfAttest === 'never') { reject(s, 'SELF_ATTESTED'); continue }
     // 12: consumption of single-use statements
     if (meta.singleUse && eng.consumed?.includes(s.id)) { reject(s, 'CONSUMED'); continue }

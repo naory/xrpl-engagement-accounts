@@ -11,11 +11,15 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadEnv, resolveServiceEndpoint, type HotelPath } from '@eng/cosigner'
 import { DemoOrchestrator } from './orchestrator.ts'
+import { hotelDemoEnabled, unavailableScenarioReply } from './demo-scenarios.ts'
+import { pageHtml } from './page-shell.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 loadEnv([path.resolve(here, '../../..')]) // pick up repo-root .env before reading any config below
 const INDEX = path.join(here, '..', 'public', 'index.html')
 const LANDING = path.join(here, '..', 'public', 'landing.html')
+const WHY = path.join(here, '..', 'public', 'why.html')
+const NAV = '<script>window.__HOME_URL__="/";window.__WHY_URL__="/why";window.__DEMO_URL__="/demo"</script>'
 const PORT = Number(process.env.PORT ?? 8080)
 const HOST = process.env.WEB_BIND ?? '127.0.0.1'
 
@@ -26,6 +30,12 @@ try {
 } catch (e) {
   console.error((e as Error).message ?? e)
   process.exit(1)
+}
+
+function refuseScenario(res: http.ServerResponse): void {
+  const reply = unavailableScenarioReply()
+  res.writeHead(reply.status, { 'content-type': reply.contentType, 'cache-control': 'no-store' })
+  res.end(reply.body)
 }
 
 const json = (res: http.ServerResponse, code: number, bodyVal: unknown): void => {
@@ -40,8 +50,7 @@ async function readBody<T = Record<string, unknown>>(req: http.IncomingMessage):
 }
 
 function servePage(res: http.ServerResponse, file: string, inject: string): void {
-  const fragment = fs.readFileSync(file, 'utf8')
-  const doc = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Engagement Accounts</title>${inject}</head><body>${fragment}</body></html>`
+  const doc = pageHtml(fs.readFileSync(file, 'utf8'), inject)
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
   res.end(doc)
 }
@@ -56,14 +65,22 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost')
   const m = req.method ?? 'GET'
   try {
-    if (m === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return servePage(res, LANDING, '<script>window.__DEMO_URL__="/demo"</script>')
-    if (m === 'GET' && (url.pathname === '/demo' || url.pathname === '/demo.html')) return servePage(res, INDEX, `<script>window.__ENG_API__=${JSON.stringify({ live: true, explorer: orch.explorer, pooled: process.env.ENG_USE_POOL === '1' || process.env.ENG_USE_POOL === 'true' })}</script>`)
+    if (m === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return servePage(res, LANDING, NAV)
+    if (m === 'GET' && (url.pathname === '/why' || url.pathname === '/why.html')) return servePage(res, WHY, NAV)
+    if (m === 'GET' && (url.pathname === '/demo' || url.pathname === '/demo.html')) return servePage(res, INDEX, `${NAV}<script>window.__ENG_API__=${JSON.stringify({ live: true, explorer: orch.explorer, pooled: process.env.ENG_USE_POOL === '1' || process.env.ENG_USE_POOL === 'true', enableHotel: hotelDemoEnabled() })}</script>`)
     if (url.pathname.startsWith('/api/')) {
       await ensureConnected()
-      if (m === 'POST' && url.pathname === '/api/provision') return json(res, 200, await orch.provision((await readBody<{ scenario?: string }>(req)).scenario))
+      if (m === 'POST' && url.pathname === '/api/provision') {
+        const body = await readBody<{ scenario?: string }>(req)
+        if (body.scenario === 'hotel' && !hotelDemoEnabled()) return refuseScenario(res)
+        return json(res, 200, await orch.provision(body.scenario))
+      }
       if (m === 'POST' && url.pathname === '/api/escrow') return json(res, 200, await orch.escrow(await readBody<{ path: string }>(req)))
-      if (m === 'POST' && url.pathname === '/api/hotel') return json(res, 200, await orch.hotel(await readBody<{ path: HotelPath }>(req)))
-      if (m === 'GET' && url.pathname === '/api/hotel') return json(res, 200, orch.hotelStatus())
+      if (url.pathname === '/api/hotel') {
+        if (!hotelDemoEnabled()) return refuseScenario(res)
+        if (m === 'POST') return json(res, 200, await orch.hotel(await readBody<{ path: HotelPath }>(req)))
+        if (m === 'GET') return json(res, 200, orch.hotelStatus())
+      }
       if (m === 'POST' && url.pathname === '/api/x402') return json(res, 200, await orch.x402(await readBody<{ path: string; scheme?: string }>(req)))
       if (m === 'POST' && url.pathname === '/api/propose') return json(res, 200, await orch.propose(await readBody<PayBody>(req)))
       if (m === 'POST' && url.pathname === '/api/pay') return json(res, 200, await orch.pay(await readBody<PayBody>(req)))

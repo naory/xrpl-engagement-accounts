@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>Engagement Accounts</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -52,6 +53,10 @@
   .brand b{font-weight:700;font-size:17px;letter-spacing:-.01em}
   .brand span{color:var(--faint);font-size:12.5px;display:block;margin-top:1px}
   .top-right{display:flex;align-items:center;gap:8px}
+  .sitenav{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+  .sitenav a{font-size:13px;font-weight:600;color:var(--muted);text-decoration:none;padding:6px 10px;border-radius:999px;border:1px solid transparent}
+  .sitenav a:hover{color:var(--fg);border-color:var(--line)}
+  .sitenav a[aria-current="page"]{color:var(--fg);background:var(--panel-2);border-color:var(--line)}
   .badge{font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;
     padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);
     display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
@@ -301,7 +306,9 @@
     .flow{grid-template-columns:1fr}
     .arrow{transform:rotate(90deg)}
   }
-  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+  }
 </style>
 
 <div class="wrap">
@@ -317,6 +324,11 @@
         <span>Agent &amp; escrow payments on XRPL, governed by a policy co-signer</span>
       </div>
     </div>
+    <nav class="sitenav" aria-label="Pages">
+      <a id="navOverview" href="landing.html">Overview</a>
+      <a id="navWhy" href="why.html">Why Engagement Accounts</a>
+      <a id="navDemo" href="index.html" aria-current="page">Demo</a>
+    </nav>
     <div class="top-right">
       <span class="badge" id="mode"><span class="dot"></span><span id="modeLabel">Simulated</span></span>
       <button class="iconbtn" id="theme" title="Toggle theme" aria-label="Toggle light/dark">◐</button>
@@ -327,7 +339,6 @@
     <label for="scenario">Template</label>
     <select id="scenario">
       <option value="procurement">Procurement agent — owner wallet</option>
-      <option value="hotel">Hotel stay — Research (hotel@2)</option>
       <option value="bond">Bonded marketplace — collateral &amp; slashing</option>
       <option value="x402">x402 metered purchase — pay-per-use</option>
       <option value="mpp">MPP push payment — Stripe/Tempo rail</option>
@@ -1297,6 +1308,24 @@
   document.addEventListener("keydown", function(e){ if(e.key==="Escape" && !modal.hidden) closeModal(); });
 
   // ---- scenario switch + boot --------------------------------------------
+  // Hotel is shown only when the server enables it.
+  function gateHotelScenario(){
+    var on = !!(CFG && CFG.enableHotel);
+    var sel = $("#scenario");
+    if (on) {
+      if (!sel.querySelector('option[value="hotel"]')) {
+        var opt = document.createElement("option");
+        opt.value = "hotel";
+        opt.textContent = "Hotel stay — Research (hotel@2)";
+        sel.insertBefore(opt, sel.querySelector('option[value="bond"]'));
+      }
+    } else {
+      var existing = sel.querySelector('option[value="hotel"]');
+      if (existing) existing.remove();
+      if (sel.value === "hotel") sel.value = "procurement";
+    }
+  }
+  gateHotelScenario();
   $("#scenario").addEventListener("change", function(e){
     S.scn = SCENARIOS[e.target.value] || SCENARIOS.procurement;
     stopHotelPoll();
@@ -1308,5 +1337,18 @@
   });
 
   renderScenario(); setStep("provision"); renderCTA(); setFooter();
+
+})();
+</script>
+
+<script>
+(function(){
+  var home = window.__HOME_URL__ || "landing.html";
+  var why = window.__WHY_URL__ || "why.html";
+  var demo = window.__DEMO_URL__ || "index.html";
+  [["navOverview", home], ["navWhy", why], ["navDemo", demo]].forEach(function(pair){
+    var el = document.getElementById(pair[0]);
+    if (el) el.setAttribute("href", pair[1]);
+  });
 })();
 </script>

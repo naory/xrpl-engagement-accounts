@@ -4,19 +4,19 @@ This page is for a platform deciding whether to run this protocol. It states wha
 
 ## What is not built
 
-There is no hosted co-signer. `cosigner:local` refuses a bind that is not loopback (`isLoopback` (`packages/cosigner/src/local.ts:226`)). The HTTP server can listen off loopback only with one shared bearer (`COSIGNER_API_TOKEN` (`packages/cosigner/src/server.ts:241`)). Per-user accounts on that API are out of scope (`RBAC` (`docs/SCOPE.md:72`)). The MPP demo constructs the co-signer in the same process (`CosignerService` (`docs/demo/mpp-purchase.md:46`)).
+There is no hosted co-signer. `cosigner:local` refuses a bind that is not loopback (`isLoopback` (`packages/cosigner/src/local.ts:226`)). The HTTP server can listen off loopback only with one shared bearer (`COSIGNER_API_TOKEN` (`packages/cosigner/src/server.ts:308`)). Per-user accounts on that API are out of scope (`RBAC` (`docs/SCOPE.md:72`)). The MPP demo constructs the co-signer in the same process (`CosignerService` (`docs/demo/mpp-purchase.md:46`)).
 
-There is no mainnet deployment in this repository. `cosigner:local` accepts only a known Testnet websocket (`assertKnownTestnetEndpoint` (`packages/ledger/src/testnet-endpoint.ts:128`)) and, when `ENG_NETWORK` is set, only `xrpl:1` (`ENG_NETWORK` (`packages/cosigner/src/local.ts:230`)). A set `XRPL_URL` is returned unchanged by `resolveTestnetEndpoint` (`XRPL_URL` (`packages/ledger/src/testnet-endpoint.ts:41`)). `cosigner:local` checks the host before using that return (`assertKnownTestnetEndpoint` (`packages/cosigner/src/local.ts:181`)). The `npm run cosigner` entrypoint opens `XRPL_URL` or the altnet Testnet URL (`XRPL_URL` (`packages/cosigner/src/server.ts:270`)). Hotel booking is Research, designed and tested on Testnet (`Research` (`docs/SCOPE.md:7`)).
+There is no mainnet deployment in this repository. `cosigner:local` accepts only a known Testnet websocket (`assertKnownTestnetEndpoint` (`packages/ledger/src/testnet-endpoint.ts:128`)) and, when `ENG_NETWORK` is set, only `xrpl:1` (`ENG_NETWORK` (`packages/cosigner/src/local.ts:230`)). A set `XRPL_URL` is returned unchanged by `resolveTestnetEndpoint` (`XRPL_URL` (`packages/ledger/src/testnet-endpoint.ts:41`)). `cosigner:local` checks the host before using that return (`assertKnownTestnetEndpoint` (`packages/cosigner/src/local.ts:181`)). The `npm run cosigner` entrypoint opens `XRPL_URL` or the altnet Testnet URL (`XRPL_URL` (`packages/cosigner/src/server.ts:337`)). Hotel booking is Research, designed and tested on Testnet (`Research` (`docs/SCOPE.md:7`)).
 
 The indexer is planned (`Indexer` (`docs/SCOPE.md:62`)). The arbiter service is planned (`Arbiter` (`docs/SCOPE.md:61`)). The `engagement` x402 scheme is planned (`engagement` (`docs/SCOPE.md:63`)). The facilitator store and the open-stage rules are planned (`Facilitator` (`docs/SCOPE.md:60`)). Sponsored accounts, on-ledger cosign, and Smart Escrows are Research (`Research` (`docs/SCOPE.md:64`)).
 
-`settle.ruling` is not enforced by the co-signer. Its `enforcement` is `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` does not sign an outcome whose enforcement is `none` (`signsStage` (`packages/cosigner/src/service.ts:929`), `enforcement` (`packages/cosigner/src/service.ts:932`)).
+`settle.ruling` is not enforced by the co-signer. Its `enforcement` is `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` does not sign an outcome whose enforcement is `none` (`signsStage` (`packages/cosigner/src/service.ts:1100`), `enforcement` (`packages/cosigner/src/service.ts:1103`)).
 
-A stay of 15 nights or more is not refused at registration. `registerLocked` rejects the terms only when `stayTermsFindings` returns a problem (`stayTermsFindings` (`packages/cosigner/src/service.ts:303`)). The 14-night cap and the Ticket figures are in [Per-deal costs](costs.md) (`stayTermsFindings` (`docs/costs.md:17`)).
+A stay of 15 nights or more is not refused at registration. `registerLocked` rejects the terms only when `stayTermsFindings` returns a problem (`stayTermsFindings` (`packages/cosigner/src/service.ts:1583-1618`)). The 14-night cap and the Ticket figures are in [Per-deal costs](costs.md) (`stayTermsFindings` (`docs/costs.md:17`)).
 
 `signerProviderFromEnv` throws when `COSIGNER_KEY_SOURCE` is `kms`. No KMS or HSM provider is bundled (`COSIGNER_KEY_SOURCE` (`packages/cosigner/src/keys.ts:31`)). `KmsSeedStore` is a comment, not a class (`KmsSeedStore` (`packages/cosigner/src/pool.ts:64`)).
 
-`neutralityFindings` runs from `registerLocked` (`neutralityFindings` (`packages/cosigner/src/service.ts:311`)). `decide` is a separate entry point (`decide` (`packages/cosigner/src/service.ts:371`)). The trust model records that `decide` does not run the check again (`decide` (`docs/trust-model.md:92`)).
+`neutralityFindings` runs from `registerLocked` (`neutralityFindings` (`packages/cosigner/src/service.ts:397`)). `decide` is a separate entry point (`decide` (`packages/cosigner/src/service.ts:460`)). The trust model records that `decide` does not run the check again (`decide` (`docs/trust-model.md:109`)).
 
 This repository does not submit `CredentialDelete` (`CredentialDelete` (`docs/spec/attestations.md:3`)). What that leaves on an open deal is the revocation section below.
 
@@ -40,9 +40,9 @@ The co-signer reads `MemoType` and stores the memo only when that type decodes t
 
 ## What the arbiter runs
 
-The arbiter in the hotel demo is a key. The script funds an account, and that account signs (`arbiter` (`packages/cosigner/demo/hotel-testnet.ts:99`)). No arbiter-service package is shipped; the component is planned (`Arbiter` (`docs/SCOPE.md:61`)).
+The arbiter in the hotel demo is a key. The script funds an account, and that account signs (`arbiter` (`packages/cosigner/demo/hotel-testnet.ts:112`)). No arbiter-service package is shipped; the component is planned (`Arbiter` (`docs/SCOPE.md:61`)).
 
-`ruling` closes with the arbiter and one party (`ruling` (`packages/cosigner/src/hotel/flow.ts:433`)). It multisigns those two keys (`multisignBlob` (`packages/cosigner/src/hotel/flow.ts:439`)) and submits that blob (`submit` (`packages/cosigner/src/hotel/flow.ts:441`)). `settle.ruling` has `enforcement` `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` skips an outcome whose `enforcement` is `none` (`signsStage` (`packages/cosigner/src/service.ts:929`), `enforcement` (`packages/cosigner/src/service.ts:932`)).
+`ruling` closes with the arbiter and one party (`ruling` (`packages/cosigner/src/hotel/flow.ts:433`)). It multisigns those two keys (`multisignBlob` (`packages/cosigner/src/hotel/flow.ts:439`)) and submits that blob (`submit` (`packages/cosigner/src/hotel/flow.ts:441`)). `settle.ruling` has `enforcement` `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` skips an outcome whose `enforcement` is `none` (`signsStage` (`packages/cosigner/src/service.ts:1100`), `enforcement` (`packages/cosigner/src/service.ts:1103`)).
 
 ## Who holds which keys
 
@@ -54,11 +54,11 @@ The owner's weight is 2 and the quorum is 2 (`weight` (`templates/procurement@1.
 
 `settlement-vault/hotel@2` gives the principal weight 3, external (`weight` (`templates/hotel@2.json:7`), `operatedBy` (`templates/hotel@2.json:7`)). The counterparty has weight 3, external (`weight` (`templates/hotel@2.json:8`), `operatedBy` (`templates/hotel@2.json:8`)). The arbiter has weight 4, external (`weight` (`templates/hotel@2.json:9`), `operatedBy` (`templates/hotel@2.json:9`)). The co-signer has weight 2, operated by the service (`weight` (`templates/hotel@2.json:10`), `operatedBy` (`templates/hotel@2.json:10`)). The quorum is 7 (`quorum` (`templates/hotel@2.json:12`)).
 
-The hotel demo generates the co-signer wallet on its own, and the comment says that key signs only (`cosigner` (`packages/cosigner/demo/hotel-testnet.ts:101`)).
+The hotel demo generates the co-signer wallet on its own, and the comment says that key signs only (`cosigner` (`packages/cosigner/demo/hotel-testnet.ts:114`)).
 
 ## The revocation limit
 
-Removing or expiring the credential does not take an arbiter off a SignerList that is already installed. The arbiter's weight stays, and `settle.ruling` is still not co-signed (`SignerList` (`docs/trust-model.md:88`)).
+Removing or expiring the credential does not take an arbiter off a SignerList that is already installed. The arbiter's weight stays, and `settle.ruling` is still not co-signed (`SignerList` (`docs/trust-model.md:117`)).
 
 `buildOpenBatch` installs that list once, in the open Batch (`SignerListSet` (`packages/ledger/src/xrpl-io.ts:60`)). The draft notes that this code does not submit `CredentialDelete` (`CredentialDelete` (`docs/spec/attestations.md:3`)).
 

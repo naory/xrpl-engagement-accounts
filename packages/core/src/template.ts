@@ -49,6 +49,43 @@ export interface BlueprintDef {
   closes: boolean
 }
 
+export interface DisputeBond {
+  /** "amount" = the deal amount, plus the named policy param. */
+  base: string
+  plusParam: string
+}
+
+/**
+ * Template-declared dispute (marketplace-escrow@1). Absent on hotel@1 and hotel@2, which keep
+ * their own dispute path. Arbiter silence is not an outcome: `overdueTimer` must be `escalate`.
+ */
+export interface DisputeDef {
+  /** Roles allowed to open the one dispute. */
+  by: string[]
+  bond: DisputeBond
+  /** "accept" still receipts a ruling after the SLA. Anything else keeps the refusal. */
+  lateRuling?: string
+  /** Timer whose expiry only pages ops. Must be `onExpire: "escalate"`. */
+  overdueTimer?: string
+}
+
+/**
+ * The statement that proves delivery on a template with shipBy and inspectBy timers (V18): the
+ * `record.attesters` slot that posts it, its statement type, and the accreditation Credential that
+ * attester holds. marketplace-escrow@1 declares `shipping`, `shipping.shipped/1`, `ENG/ATTESTER/SHIPPING`.
+ * When `passField` is set, a statement counts as a pass only if `claim[passField] === passValue`.
+ * `onFail: "dispute"` makes any other statement block release and open the ruling case.
+ */
+export interface DeliveryProof {
+  attester: string
+  statementType: string
+  credentialType: string
+  passField?: string
+  passValue?: string
+  /** Set together with passField and passValue. A non-passing proof opens the ruling case. */
+  onFail?: 'dispute'
+}
+
 export interface Template {
   templateId: string
   class: TemplateClass
@@ -65,6 +102,17 @@ export interface Template {
   /** Statement-type (or `type#phase`) -> timer name whose expiry closes the window in which it may be posted. */
   attestationWindows?: Record<string, string>
   policyRef?: string
+  /**
+   * Baseline this deal is evaluated with (`pol_baseline@1.2.0`). Absent means baseline 1.1.0,
+   * which is what hotel@1 and hotel@2 stay pinned to.
+   */
+  baselineRef?: string
+  /** Present only when the template declares its own dispute. Hotel templates omit this. */
+  dispute?: DisputeDef
+  /** Required exactly when the template has shipBy and inspectBy timers (V18). Hotel templates omit this. */
+  deliveryProof?: DeliveryProof
+  /** "live": no outcome may be pre-signed and the deal books no Tickets (V17). */
+  signing?: 'live'
 }
 
 export interface ValidationOptions {
@@ -72,6 +120,8 @@ export interface ValidationOptions {
   reserveIncDrops?: bigint
   preCreateFundingDrops?: bigint
   feeHeadroomDrops?: bigint
+  /** When set, dispute.bond.plusParam must name one of these policy params. */
+  policyParams?: Record<string, unknown>
 }
 
 export interface Finding { id: string; message: string }
@@ -90,6 +140,7 @@ export interface ValidationResult {
 const MAX_SIGNERS = 32 // XRPL ExpandedSignerList
 const MAX_BATCH_INNER = 8 // XLS-56
 const MAX_TICKETS = 250 // per account
+const STATEMENT_TYPE = /^[a-z][a-z0-9]*(\.[a-z][a-zA-Z0-9]*)+\/\d+$/
 
 export function weightOf(t: Template, set: Iterable<string>): number {
   let w = 0
@@ -115,6 +166,16 @@ export function minimalWinningSets(t: Template): string[][] {
   return minimal
     .map((m) => names.filter((_, i) => m & (1 << i)))
     .sort((a, b) => a.length - b.length || a.join().localeCompare(b.join()))
+}
+
+/**
+ * A live timeout outcome (v4.1): only on a `signing: "live"` template; advisory with a named policy stage the
+ * co-signer evaluates; an arbiter in every signer set. Signed after expiry, never pre-signed.
+ */
+function isLiveTimeout(t: Template, o: OutcomeDef): boolean {
+  return t.signing === 'live' && o.requires === 'timeout' && o.enforcement === 'advisory' &&
+    typeof o.policyStage === 'string' && o.policyStage.length > 0 && o.signers.length > 0 &&
+    o.signers.every((set) => set.some((r) => t.roles[r]?.kind === 'arbiter'))
 }
 
 export function validateTemplate(t: Template, opts: ValidationOptions = {}): ValidationResult {
@@ -191,7 +252,7 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
     for (const n of names) {
       const o = t.outcomes[n]
       if (!o) err('V6', `timer ${tn}: onExpire ${n} is not an outcome`)
-      else if (!o.presigned) err('V6', `timer ${tn}: onExpire outcome ${n} is not pre-signed`)
+      else if (!o.presigned && !isLiveTimeout(t, o)) err('V6', `timer ${tn}: onExpire outcome ${n} is neither pre-signed nor a live arbiter timeout (signing "live", requires "timeout", advisory, a policyStage, arbiter in every signer set)`)
     }
   }
 
@@ -253,7 +314,7 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
   const knownTimers = new Set([...Object.keys(timers), ...Object.values(timers).map((tm) => tm.from)])
   for (const [key, timer] of Object.entries(t.attestationWindows ?? {})) {
     const [type, phase, ...rest] = key.split('#')
-    if (!/^[a-z][a-z0-9]*(\.[a-z][a-zA-Z0-9]*)+\/\d+$/.test(type) || rest.length || phase === '') err('V13', `attestationWindows: "${key}" does not name a statement type (type/version, optionally #phase)`)
+    if (!STATEMENT_TYPE.test(type) || rest.length || phase === '') err('V13', `attestationWindows: "${key}" does not name a statement type (type/version, optionally #phase)`)
     if (typeof timer !== 'string' || !knownTimers.has(timer)) err('V13', `attestationWindows["${key}"]: unknown timer ${JSON.stringify(timer)}`)
   }
   // V14: window ordering. The entry-dispute window may not close before check-in does (a guest denied entry
@@ -265,6 +326,67 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
   }
   ordered('checkInBy', 'entryDisputeBy', false, 'the guest must be able to dispute entry until check-in closes')
   ordered('claimBy', 'disputeWindowEnds', true, 'the guest must be able to answer the last possible claim')
+  // marketplace-escrow@1: shipBy ends strictly before inspectBy, and both run from the same anchor.
+  // The 24h ship window and 7d inspect gap are policy params (minShipWindow, minInspectGap). Core does not
+  // import the policy package. marketplaceEscrowTermsFindings checks the deal's record.timers against those
+  // params at register(). docs/specs/marketplace-escrow-at-1.md §3 items 2–3 and §8 C7.
+  ordered('shipBy', 'inspectBy', true, 'the buyer must be able to inspect after the last possible shipment')
+  const shipBy = timers.shipBy
+  const inspectBy = timers.inspectBy
+  if (shipBy && inspectBy && shipBy.from !== inspectBy.from) {
+    err('V14', `timers shipBy (from ${shipBy.from}) and inspectBy (from ${inspectBy.from}) must share an anchor: the buyer must be able to inspect after the last possible shipment`)
+  }
+  // A declared dispute pages ops when its timer expires. That timer must not name a pre-signed outcome:
+  // arbiter silence moves no money.
+  if (t.dispute) {
+    const name = t.dispute.overdueTimer
+    const tm = name ? timers[name] : undefined
+    if (!tm) err('V6', `dispute.overdueTimer ${JSON.stringify(name ?? null)} is not a timer`)
+    else if (tm.onExpire !== 'escalate') err('V6', `timer ${name}: dispute overdue must be onExpire "escalate" (arbiter silence moves no money)`)
+    const by = t.dispute.by
+    if (!Array.isArray(by) || by.length === 0) err('V16', 'dispute.by must name at least one role defined on this template')
+    else for (const role of by) if (!t.roles[role]) err('V16', `dispute.by role ${JSON.stringify(role)} is not a role on this template`)
+    if (opts.policyParams) {
+      const plus = t.dispute.bond?.plusParam
+      if (typeof plus !== 'string' || !Object.prototype.hasOwnProperty.call(opts.policyParams, plus)) {
+        err('V16', `dispute.bond.plusParam ${JSON.stringify(plus ?? null)} is not a policy param`)
+      }
+    }
+  }
+
+  // V17: a live-signing template has no pre-signed outcome and books no Tickets.
+  if (t.signing === 'live') {
+    for (const [on, o] of Object.entries(t.outcomes)) if (o.presigned || o.finalSigner || o.variants) err('V17', `outcome ${on}: signing is "live", so no outcome may be pre-signed`)
+    if (tickets !== 0) err('V17', `signing is "live" but the template books ${tickets} Tickets`)
+  }
+
+  // V18: shipBy and inspectBy come with a declared delivery proof. The attester slot is a `record.attesters`
+  // key, never a role, so no party can post the proof that moves money to the counterparty.
+  const proof = t.deliveryProof
+  const shipDeal = Boolean(timers.shipBy && timers.inspectBy)
+  if (shipDeal && !proof) err('V18', 'timers shipBy and inspectBy need a deliveryProof (attester, statementType, credentialType)')
+  if (proof && !shipDeal) err('V18', 'deliveryProof needs both shipBy and inspectBy timers')
+  if (proof) {
+    if (typeof proof.attester !== 'string' || !/^[a-z][a-zA-Z0-9]*$/.test(proof.attester)) err('V18', `deliveryProof.attester ${JSON.stringify(proof.attester ?? null)} is not an attester slot name`)
+    else if (t.roles[proof.attester]) err('V18', `deliveryProof.attester ${proof.attester} is a role on this template; the delivery attester must not be a party`)
+    if (typeof proof.statementType !== 'string' || !STATEMENT_TYPE.test(proof.statementType)) err('V18', `deliveryProof.statementType ${JSON.stringify(proof.statementType ?? null)} does not name a statement type (type/version)`)
+    if (typeof proof.credentialType !== 'string' || !/^ENG\/ATTESTER\/[A-Z][A-Z0-9_]*$/.test(proof.credentialType)) err('V18', `deliveryProof.credentialType ${JSON.stringify(proof.credentialType ?? null)} is not an ENG/ATTESTER/<KIND> Credential type`)
+    const graded = proof.passField !== undefined || proof.passValue !== undefined || proof.onFail !== undefined
+    if (graded) {
+      if (typeof proof.passField !== 'string' || !/^[a-z][a-zA-Z0-9]*$/.test(proof.passField)) err('V18', `deliveryProof.passField ${JSON.stringify(proof.passField ?? null)} is not a claim field name`)
+      if (typeof proof.passValue !== 'string' || proof.passValue.length === 0) err('V18', 'deliveryProof.passValue must be a non-empty string')
+      if (proof.onFail !== 'dispute') err('V18', `deliveryProof.onFail ${JSON.stringify(proof.onFail ?? null)} must be "dispute" when a pass value is set`)
+    }
+    if (proof.onFail === 'dispute' && !t.dispute) err('V18', 'deliveryProof.onFail "dispute" needs a dispute block, so a failed proof has a ruling case')
+    // Ingest prefers a type#phase key over the bare type. Every matching entry has to close at
+    // shipBy, or a late phase can be receipted after the refund is due and cancel it.
+    if (shipDeal && typeof proof.statementType === 'string' && STATEMENT_TYPE.test(proof.statementType)) {
+      const matches = Object.entries(t.attestationWindows ?? {}).filter(([key]) => key.split('#')[0] === proof.statementType)
+      if (matches.length === 0 || matches.some(([, timer]) => timer !== 'shipBy')) {
+        err('V18', `deliveryProof.statementType ${proof.statementType}: every attestationWindows entry for that type must target shipBy, and there must be at least one`)
+      }
+    }
+  }
 
   // V15: every arbiter role opts into the service's accreditation gate (the co-signer registers a deal only when
   // the arbiter holds an accepted, unexpired ENG/ARBITER credential from an issuer the policy lists).

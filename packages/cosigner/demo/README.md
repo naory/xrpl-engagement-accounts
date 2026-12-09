@@ -5,11 +5,14 @@ The scripts run from the **repo root** on a machine that can reach XRPL Testnet 
 ```bash
 npm install
 npm run demo:b1        # B1 procurement agent, ~20 min including the AccountDelete wait
-npm run demo:hotel     # hotel@2 stay escrow, every path (H1–H17), ~25 min including the AccountDelete wait
-npm run demo:hotel-dispute   # Clip 3: H5 ruling, then H2 refund when the hotel never confirms. Needs cosigner:local.
 SKIP_CLOSE=1 npm run demo:b1   # ~3 min, leaves the engagement account open
 npm run demo:x402      # x402 engagement-account purchase (needs x402-xrpl-settlement-adapter)
 npm run probe:x402     # probe a hosted facilitator for engagement-account support
+```
+
+```bash
+npm run demo:hotel          # hotel stay escrow, every path (H1–H17), when that scenario is enabled. ~25 min including the AccountDelete wait
+npm run demo:hotel-dispute  # hotel H5 ruling, then H2 refund when the hotel never confirms. Needs cosigner:local. Not the silent-cut Clip 3.
 ```
 
 With no `XRPL_URL`, the demo and probe scripts use `resolveTestnetEndpoint` (`@eng/cosigner`): `wss://testnet.xrpl-labs.com`, then `wss://s.altnet.rippletest.net:51233` if that connect fails or times out. Set `XRPL_URL` to pin an endpoint, including Devnet (`XRPL_URL=wss://s.devnet.rippletest.net:51233`).
@@ -70,9 +73,32 @@ Automatic endings return any extra money to the guest with a residual sweep (a `
 
 Results go to `demo/results/hotel-run-*.json`: every transaction hash, each path's steps (with the rule results from the co-signer's decision records), and the checks. The signed decision log is written next to them.
 
-## `hotel-dispute-testnet.ts`: Clip 3
+## `hotel-dispute-testnet.ts`
 
-`npm run demo:hotel-dispute` records two of those outcomes against a running `npm run cosigner:local` (Testnet only; the scheduler submits H2 when `COSIGNER_TICK_SUBMIT=1`). Sub-step 1 is the H5 arbiter ruling. Sub-step 2 is H2: the hotel never confirms, so `default.refund` fires. It is not a dispute default. Walkthrough: [`docs/demo/hotel-dispute.md`](../../../docs/demo/hotel-dispute.md).
+`npm run demo:hotel-dispute` records two of those outcomes against a running `npm run cosigner:local` (Testnet only; the scheduler submits H2 when `COSIGNER_TICK_SUBMIT=1`). Sub-step 1 is the H5 arbiter ruling. Sub-step 2 is H2: the hotel never confirms, so `default.refund` fires. It is not a dispute default. Walkthrough: [`docs/demo/hotel-dispute.md`](../../../docs/demo/hotel-dispute.md). The silent-cut Clip 3 is the marketplace script below.
+
+## `marketplace-escrow-testnet.ts`
+
+`npm run demo:marketplace-escrow` runs ME1–ME11 and ME15–ME20 on XRPL Testnet. The co-signer is in that process and exposes the v1 timeout routes on loopback. `npm run demo:marketplace-escrow-dispute` runs the silent-cut Clip 3 dispute (ME6 then ME4). The live-signed timeout in that cut is ME2 from the full run. Walkthrough: [`docs/demo/marketplace-escrow-dispute.md`](../../../docs/demo/marketplace-escrow-dispute.md). Shot list: [`docs/demo/n2a-storyboard.md`](../../../docs/demo/n2a-storyboard.md).
+
+v4 live signing: the template books zero Tickets and stores zero pre-signed transactions, and the reserve is 1.4 XRP. The buyer (`parties.principal`) signs `party.mandate/1`. A missed deadline publishes a facts-only `cosigner.timeout/1` notice. The party pulls a one-shot proposal, signs first, and posts it to `POST /v1/engagements/:id/timeout/signatures`. The arbiter reads its own validated ledger, checks the nine conditions, signs, and the relay submits. The arbiter and either party sign that close live, and the payout stays with the winner. ME2 uses the seller on a refund, and the sweep still pays the buyer. The proposal's last ledger is 30 ledgers out. The run records how many ledgers and how much wall time that window used.
+
+A release is not proposed while a bonded dispute is open (`NOT_DUE`). Before the deadline, and a refund after a shipment, are the same refusal. Clip 3's ME6 is that dispute case. ME4 is still the arbiter's `dispute.refund`, not a timeout.
+
+The run buys about 2 RLUSD, and a 0.50 bond, from Ripple's Testnet issuer under a 50 XRP cap. If that buy cannot be done, the script creates an issuer and says so. Timers in the run are a copy (45s ship, 110s inspect, 20s ruling, 15s alert). The shipped template and policy are unchanged.
+
+## `job-escrow-testnet.ts`
+
+`npm run demo:job-escrow` runs five checks on XRPL Testnet. The co-signer is in that process. JE1: the named verifier posts `inspection.certificate/1` with `result: pass` and the client confirms, so the provider is paid the price less the 0.5% fee and the account is deleted. JE2: no certificate by the delivery deadline, and the client is refunded the full balance. JE3: a pass and a silent client, and the provider is paid after `inspectBy`. JE4: a fail does not release, a ruling is receipted, and `RULING_OVERDUE` pages. JE5: an early refund is `NOT_DUE`, and a verifier who was not named is `NOT_A_PARTY`.
+
+The timer names stay `shipBy` and `inspectBy`. A fail blocks both automatic paths and opens the ruling case; it does not refund by itself. The arbiter plus either party can move the funds. Missed deadlines are the co-signer's advice: the ledger does not enforce them. A verifier who colludes with the provider and posts `pass` gets the provider paid; the client's only remedy is a dispute before `inspectBy`. The run uses an in-memory copy (45s delivery, 110s client window, 20s ruling). The shipped template and policy are unchanged. Spec: [`docs/specs/job-escrow-at-1.md`](../../../docs/specs/job-escrow-at-1.md).
+
+## `asset-transfer-testnet.ts`
+
+`npm run demo:asset-transfer` runs three checks on XRPL Testnet. AT1: the named registry posts `registry.transfer/1` and the buyer confirms, so the seller is paid the price less the 0.5% fee, with nothing held back, and the account is deleted. AT2: no transfer by the deadline, and the buyer is refunded the full balance. AT3: a transfer statement from the seller is `SELF_ATTESTED`.
+
+The arbiter plus either party can move the funds. Missed deadlines are the co-signer's advice: the ledger does not enforce them. The run uses an in-memory copy (45s transfer deadline). The shipped template and policy are unchanged. Spec: [`docs/specs/asset-transfer-at-1.md`](../../../docs/specs/asset-transfer-at-1.md).
+
 
 ## `x402/b1-x402-testnet.ts`: what it checks
 
@@ -87,7 +113,7 @@ An engagement account pays an x402 merchant through the settlement adapter's `pr
 
 Run with `npm run demo:x402` (needs `x402-xrpl-settlement-adapter`). The in-process integration test is `npm run test:x402`.
 
-`npm run demo:x402:t54` is the opt-in path that asks t54's Testnet facilitator to settle a 2-of-2 RLUSD payment within a 100/day cap. Prepaid X1–X4 stay the default. Labels: `Clip 1: capped payment via t54` and `Clip 2: rogue agent refused`.
+`npm run demo:x402:t54` is the opt-in path that asks t54's Testnet facilitator to settle a 2-of-2 RLUSD payment within a 100/day cap. Prepaid X1–X4 stay the default. Labels: `Clip 1: capped payment via t54` and `Clip 2: rogue agent refused`. The silent-cut shot list is [docs/demo/n2a-storyboard.md](../../../docs/demo/n2a-storyboard.md).
 
 ## `x402-probe.ts`
 

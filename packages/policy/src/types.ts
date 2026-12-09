@@ -23,6 +23,8 @@ export interface PolicyDoc {
   version: string
   layer: 'baseline' | 'template' | 'engagement' | 'counterparty'
   appliesTo: string[]
+  /** Baseline version this template policy is evaluated with (`pol_baseline@1.2.0`). Hotel policies omit it. */
+  baselineRef?: string
   language: 'cel-eng/1'
   registry?: string
   assets?: Record<string, AssetDef>
@@ -37,6 +39,11 @@ export interface AttesterTerms {
   accounts?: string[]
   accreditors?: string[]
   kind?: string
+  /**
+   * Statement types this named attester may post. Absent means no extra restriction, so records
+   * that predate the field are unchanged.
+   */
+  types?: string[]
 }
 
 /** The engagement record (hotel spec §4), the object every component reads. */
@@ -95,6 +102,8 @@ export interface LedgerCredential {
   type: string
   accepted: boolean
   expiration?: string | null
+  /** When the credential was created, if the snapshot read it. A timeout arbiter uses this for an on-ledger dispute. */
+  createdAt?: string
 }
 
 export interface HistoryEntry {
@@ -141,6 +150,13 @@ export interface DecideInput {
   mandate?: Statement | null
   statements: Statement[]
   ledger: LedgerSnapshot
+  /**
+   * Receipt anchors for statements already receipted. For a window-governed type, maxLag is measured
+   * from `receivedAt`, and key authorization is skipped when the attester is not a party and the
+   * statement still carries the receipted signer (`signerPublicKey`, when the anchor has one).
+   * Built by the co-signer from stored receipts. Absent means every statement is judged at `ledger`.
+   */
+  receipted?: ReadonlyMap<string, { receivedAt: string; attesterIsParty: boolean; signerPublicKey?: string }>
   inflight: InflightEntry[]
   registry?: string[]
   /** Cost budget in rule evaluations × AST nodes (rough CEL cost proxy). */

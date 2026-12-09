@@ -7,13 +7,14 @@ import { isDeepStrictEqual } from 'node:util'
 import xrpl from 'xrpl'
 import * as keypairs from 'ripple-keypairs'
 import { encodeForMultisigning } from 'ripple-binary-codec'
-import { Amount, documentHash, formatAmount, newNonce, parseAmount, signStatementAsync, signerBlob, verifyStatement, zero, type AssetDef, type Signer, type Statement, type Template } from '@eng/core'
+import { Amount, documentHash, formatAmount, newNonce, parseAmount, signStatementAsync, signerBlob, verifyStatement, zero, type AssetDef, type DeliveryProof, type Signer, type Statement, type Template } from '@eng/core'
 import {
-  Assets, LedgerFacts, REGISTRY, TxFacts, canonicalTrust, celDurationMs, decide, decisionStatementBody, isClassicAddress, layerHash, nightsElapsed, resolvePolicy, resolvedAssets, withCanonicalTrust,
+  Assets, LedgerFacts, REGISTRY, TxFacts, attesterTypeAllowed, baselineFor, canonicalTrust, celDurationMs, decide, decisionStatementBody, isClassicAddress, layerHash, nightsElapsed, resolvePolicy, resolvedAssets, withCanonicalTrust,
   type Decision, type EngagementRecord, type InflightEntry, type LedgerSnapshot, type PolicyDoc, verifyStatements,
 } from '@eng/policy'
 import type { LedgerSource } from './snapshot.ts'
-import { combine, unsigned } from './xrpl-io.ts'
+import { buildCloseBatch, combine, memo, unsigned } from './xrpl-io.ts'
+import { verifyArbiterTimeout, type ArbiterTimeoutInput, type ArbiterTimeoutResult } from './timeout-arbiter.ts'
 import { MemoryStateStore } from './store/memory.ts'
 import { pinsOf, readDecisionsJsonl, resolvePins } from './store/restore.ts'
 import type { DecideRequest, DecideResponse } from '@eng/ledger/decide'
@@ -71,11 +72,65 @@ interface EngagementState {
   lastRefusal: Map<string, string>
   /** Marked closed (its account is gone): still readable, no longer ticked. */
   closed: boolean
+  /** Last time a ruling-overdue alert was raised (ledger close time). The next one waits out rulingOverdueRepeat. */
+  alertedAt?: string
+  /** When a webhook delivery failed, the next attempt is due at this ledger time, sooner than the 24h repeat. */
+  alertRetryAt?: string
+  /** Failed webhook deliveries since the last success. Grows the retry backoff. */
+  alertFailures?: number
+  /** Last signed timeout notice. Re-sends with the same fingerprint are not logged again. */
+  timeoutNotice?: TimeoutNotice
+  timeoutFingerprint?: string
+  timeoutNotifiedAt?: string
+  /** When a timeout webhook failed, the next attempt is due at this ledger time, sooner than timeoutRepeat. */
+  timeoutRetryAt?: string
+  /** Failed timeout webhook deliveries since the last success. Grows the retry backoff. */
+  timeoutFailures?: number
+  /** The one live proposal. Expired or invalidated proposals are deleted, never reused. */
+  timeoutProposal?: TimeoutProposal
+}
+
+/** Facts-only notice that a live timeout is due. It authorizes nothing. */
+export interface TimeoutNotice {
+  engagementId: string
+  outcome: 'default.refund' | 'default.release'
+  timer: string
+  dueAt: string
+  ledger: { index: number; hash: string; closeTime: string }
+  facts: { shipped: boolean; disputeOpen: boolean; balance: string }
+  signerSets: string[][]
+  statement: Statement
+  fingerprint: string
+}
+
+/** One short-lived unsigned close, plus the signatures collected so far. */
+export interface TimeoutProposal {
+  engagementId: string
+  outcome: 'default.refund' | 'default.release'
+  txJson: Json
+  txBlob: string
+  proposedTxHash: string
+  builtAtLedger: number
+  lastLedgerSequence: number
+  sequence: number
+  balance: string
+  partyBlob?: string
+  arbiterBlob?: string
+}
+
+/** Ops page from overdue(). No signature and no blob: the account still exists and the ruling SLA has passed. */
+export interface RulingOverdue {
+  alert: 'RULING_OVERDUE'
+  engagementId: string
+  caseOpenedAt: string
+  dueAt: string
+  rulingReceipted: boolean
 }
 
 /**
  * An engagement restored with a pinned policy layer or template no longer in the library (design §2a.1): it still
- * answers reads, but decide / tick / ingest / storePresigned fail closed with ENGAGEMENT_STALE.
+ * answers reads. decide, tick, ingest, storePresigned, proposeTimeout, verifyTimeout and
+ * submitTimeoutSignature throw ENGAGEMENT_STALE. timeouts() and overdue() return null.
  */
 interface StaleEngagement {
   record: EngagementRecord
@@ -201,7 +256,24 @@ export class CosignerService {
         completed: new Map(of(snap.completed, id).map((c) => [c.txHash, c.result])),
         lastRefusal: new Map(of(snap.lastRefusal, id).map((r) => [r.outcome, r.fingerprint])),
         closed: e.closed,
+        alertedAt: snap.meta[alertedAtKey(id)] || undefined,
+        alertRetryAt: snap.meta[alertRetryAtKey(id)] || undefined,
+        alertFailures: snap.meta[alertFailuresKey(id)] ? Number(snap.meta[alertFailuresKey(id)]) : undefined,
+        timeoutNotice: parseJson<TimeoutNotice>(snap.meta[timeoutNoticeKey(id)]),
+        timeoutFingerprint: snap.meta[timeoutFingerprintKey(id)] || undefined,
+        timeoutNotifiedAt: snap.meta[timeoutNotifiedAtKey(id)] || undefined,
+        timeoutRetryAt: snap.meta[timeoutRetryAtKey(id)] || undefined,
+        timeoutFailures: snap.meta[timeoutFailuresKey(id)] ? Number(snap.meta[timeoutFailuresKey(id)]) : undefined,
+        timeoutProposal: parseJson<TimeoutProposal>(snap.meta[timeoutProposalKey(id)]),
       })
+    }
+    for (const st of this.engagements.values()) {
+      const proposal = st.timeoutProposal
+      if (!proposal) continue
+      try {
+        const ledger = await this.timeoutLedger(st)
+        if (proposal.lastLedgerSequence <= ledger.index) await this.dropProposal(st)
+      } catch { /* a failed read leaves the proposal; the next signature re-checks it */ }
     }
     this.inflight = snap.inflight
     this.log.push(...snap.decisions.sort((a, b) => a.seq - b.seq).map((d) => d.statement), ...(imported ?? []))
@@ -224,6 +296,11 @@ export class CosignerService {
   /** Whether the engagement has any stored pre-signed default (without one a tick can never complete anything). */
   hasPendingDefaults(engagementId: string): boolean {
     return this.live(engagementId).presigned.size > 0
+  }
+
+  /** A live-signing template. The scheduler uses this so only those deals get an account-gone read. */
+  isLiveSigning(engagementId: string): boolean {
+    return this.live(engagementId).template.signing === 'live'
   }
 
   /** Whether the engagement's account is still on the ledger (a tick returns [] both for "gone" and "nothing due"). */
@@ -282,8 +359,8 @@ export class CosignerService {
     if (!template) throw new Error(`unknown template ${record.template}`)
     if (record.parties.cosigner && record.parties.cosigner !== this.address) throw new Error(`engagement names a different co-signer (${record.parties.cosigner})`)
     if (mandate && !verifyStatement(mandate).ok) throw new Error('mandate signature invalid')
-    const baseline = this.o.policies.find((p) => p.layer === 'baseline')
-    if (!baseline) throw new Error('no baseline policy loaded')
+    const baseline = baselineFor(template, this.o.policies)
+    if (!baseline) throw new Error(template.baselineRef ? `baseline ${template.baselineRef} not available` : 'no baseline policy loaded')
     let layers: PolicyDoc[]
     if (record.policyLayers?.length) {
       layers = record.policyLayers.map((h) => {
@@ -300,16 +377,28 @@ export class CosignerService {
     // Canonical trust (sorted keys, exactly the slots these layers name). Throws UNRESOLVED_SLOT / BAD_ADDRESS / TRUST_KEY.
     const bound = withCanonicalTrust(record, all)
     this.requireConfiguredTrust(bound)
-    const termsError = stayTermsFindings(bound, mandate, template, all)
+    const termsError = stayTermsFindings(bound, mandate, template, all) ?? marketplaceEscrowTermsFindings(bound, mandate, template, all)
     if (termsError) throw new Error(`INVALID_TERMS: ${termsError}`)
     const accredited = Object.entries(template.roles).filter(([, r]) => r.accreditation === 'service').map(([n]) => n)
-    if (accredited.length) {
+    const shipDeal = Boolean(template.timers?.shipBy && template.timers?.inspectBy)
+    if (accredited.length || shipDeal) {
       const assets = this.assetsOf(all, bound)
       const subjects = accredited.map((r) => bound.parties[r]).filter((a): a is string => typeof a === 'string')
+      const proof = template.deliveryProof
+      if (shipDeal && proof) for (const a of bound.attesters?.[proof.attester]?.accounts ?? []) if (typeof a === 'string' && !subjects.includes(a)) subjects.push(a)
+      const keyAccounts = shipDeal && typeof bound.parties.principal === 'string' ? [bound.parties.principal] : []
       let ledger: LedgerSnapshot
-      try { ledger = await this.o.source.snapshot({ account: bound.account, assets, accounts: [], credentialSubjects: subjects, historySecs: 0 }) } catch (e) { throw new LedgerUnavailableError(e) }
-      const codes = neutralityFindings(bound, mandate, accredited, all, new LedgerFacts(ledger, new Assets(assets)))
-      if (codes.length) throw new Error(`NOT_NEUTRAL: ${codes.join(', ')}`)
+      try { ledger = await this.o.source.snapshot({ account: bound.account, assets, accounts: keyAccounts, credentialSubjects: subjects, historySecs: 0 }) } catch (e) { throw new LedgerUnavailableError(e) }
+      if (shipDeal) {
+        const keyError = marketplaceMandateSignerFinding(bound, mandate, ledger)
+        if (keyError) throw new Error(`INVALID_TERMS: ${keyError}`)
+      }
+      if (accredited.length) {
+        const codes = neutralityFindings(bound, mandate, accredited, all, new LedgerFacts(ledger, new Assets(assets)))
+        if (codes.length) throw new Error(`NOT_NEUTRAL: ${codes.join(', ')}`)
+      }
+      const cred = deliveryCredentialFinding(bound, template, ledger)
+      if (cred) throw new Error(`INVALID_TERMS: ${cred}`)
     }
     const st: EngagementState = {
       record: structuredClone({ consumed: [], ...bound }), registered: jsonCopy({ record: bound, mandate }), mandate, layers: all, template,
@@ -389,7 +478,12 @@ export class CosignerService {
     if (prior) return prior.receipt
     if (s.engagementId !== engagementId) throw new Error(`WRONG_ENGAGEMENT: statement is for ${s.engagementId}`)
     const attester = s.attester.account
-    if (!Object.values(st.record.parties).includes(attester)) throw new Error(`NOT_A_PARTY: ${attester}`)
+    const party = Object.values(st.record.parties).includes(attester)
+    // Named by account, not by accreditation kind: a kind-only attester is still NOT_A_PARTY.
+    const named = Object.values(st.record.attesters ?? {}).filter((t) => t.accounts?.includes(attester))
+    if (!party && named.length === 0) throw new Error(`NOT_A_PARTY: ${attester}`)
+    // Any naming entry may allow the type. One entry's list does not veto another entry that allows it.
+    if (named.length > 0 && !attesterTypeAllowed(st.record.attesters, attester, s.type)) throw new Error(`TYPE_NOT_ALLOWED: ${s.type} is not in this attester's types`)
 
     const assets = this.assetsOf(st.layers, st.record)
     const ledger = await this.o.source.snapshot({ account: st.record.account, assets, accounts: [attester], credentialSubjects: [attester], historySecs: 0 })
@@ -416,7 +510,9 @@ export class CosignerService {
       if (Date.parse(s.issuedAt) < opened.at) throw new Error(`EARLY_RULING: issued ${s.issuedAt}, before the case opened (${new Date(opened.at).toISOString()})`)
       // A ruling counts only if receipted by the deal's ruling deadline, so a late one can't block a due default.
       const due = this.rulingDeadline(st)
-      if (due != null && received > due) throw new Error(`LATE: party.ruling/1 after the ruling deadline (${new Date(due).toISOString()})`)
+      // dispute.lateRuling "accept" (marketplace-escrow@1) still receipts a late ruling. Hotel has no dispute
+      // block, so a ruling after the deadline stays LATE and cannot block a chargeback.
+      if (st.template.dispute?.lateRuling !== 'accept' && due != null && received > due) throw new Error(`LATE: party.ruling/1 after the ruling deadline (${new Date(due).toISOString()})`)
     }
     const issued = Date.parse(s.issuedAt)
     if (Number.isNaN(issued) || received - issued > MAX_ISSUE_LAG_SECS * 1000) throw new Error(`STALE_ISSUED: issued ${s.issuedAt}, received ${ledger.closeTime}`)
@@ -440,6 +536,61 @@ export class CosignerService {
   }
 
   /**
+   * Delivery order for a template that windows its `deliveryProof.statementType` (marketplace-escrow@1:
+   * `shipping.shipped/1`): nothing before open, and only the first receipted proof counts. The window is the
+   * gate, not `template.dispute` and not the template id. The code stays ALREADY_SHIPPED on every template.
+   */
+  private checkDeliverySequence(st: EngagementState, proof: DeliveryProof, ledger: LedgerSnapshot): void {
+    const open = Date.parse(st.record.timers?.open ?? '')
+    if (Number.isNaN(open)) throw new Error('NO_DEADLINE: engagement has no timer open')
+    if (Date.parse(ledger.closeTime) < open) throw new Error(`TOO_EARLY: a ${proof.statementType} cannot be receipted before open (${st.record.timers!.open})`)
+    const posted = [...st.attestations.values()].map((a) => a.statement)
+    if (posted.some((p) => p.type === proof.statementType)) throw new Error(`ALREADY_SHIPPED: only the first receipted ${proof.statementType} counts`)
+  }
+
+  /**
+   * A template-declared dispute (marketplace-escrow@1): one dispute, only from `dispute.by`, bonded as
+   * amount + minDisputeBond with that party's ENG/DISPUTE credential. Hotel phase rules do not run.
+   */
+  private checkDeclaredDispute(st: EngagementState, s: Statement, assets: Record<string, AssetDef>, ledger: LedgerSnapshot): void {
+    const dispute = st.template.dispute
+    if (!dispute) return
+    const { parties, account, amount } = st.record
+    const posted = [...st.attestations.values()].map((a) => a.statement)
+    if (posted.some((p) => p.type === 'party.dispute/1')) throw new Error('ALREADY_DISPUTED: this deal already has a receipted dispute; one dispute per deal')
+    const role = Object.entries(parties).find(([, a]) => a === s.attester.account)?.[0]
+    if (!role || !dispute.by.includes(role)) throw new Error(`NOT_DISPUTANT: ${s.attester.account}`)
+    const asset = Object.values(assets).find((a) => a.code === (amount?.asset ?? st.record.asset))
+    if (!asset || !amount) throw new Error('NOT_BONDED: the deal has no amount to bond against')
+    const facts = new LedgerFacts(ledger, new Assets(assets))
+    if (!facts.credentialExists(parties[role]!, account, disputeCredentialType(st.layers))) {
+      throw new Error(`NOT_BONDED: post the ${disputeCredentialType(st.layers)} Credential and the bond (amount plus ${dispute.bond?.plusParam ?? 'the bond param'}) before the dispute statement`)
+    }
+    const plus = dispute.bond?.plusParam
+    if (typeof plus !== 'string' || plus.length === 0) throw new Error('NOT_BONDED: dispute.bond.plusParam is missing')
+    const bond = effectiveParam(st.layers, plus)
+    if (typeof bond !== 'string') throw new Error(`NOT_BONDED: policy param ${plus} is missing; the bond is not the amount alone`)
+    const base = dispute.bond?.base === 'amount' ? parseAmount(amount.value, asset) : undefined
+    if (!base) throw new Error(`NOT_BONDED: dispute bond base ${JSON.stringify(dispute.bond?.base ?? null)} is not "amount"`)
+    const need = base.add(parseAmount(bond, asset))
+    if (facts.balance(account, asset.code).cmp(need) < 0) {
+      throw new Error(`NOT_BONDED: post the ${disputeCredentialType(st.layers)} Credential and the bond (amount plus ${plus}) before the dispute statement`)
+    }
+  }
+
+  /** Receipt time and whether the attester is a party, for statements already stored. */
+  private receiptAnchors(st: EngagementState): Map<string, { receivedAt: string; attesterIsParty: boolean; signerPublicKey?: string }> {
+    const parties = new Set(Object.values(st.record.parties))
+    const map = new Map<string, { receivedAt: string; attesterIsParty: boolean; signerPublicKey?: string }>()
+    for (const { statement, receipt } of st.attestations.values()) {
+      const receivedAt = (receipt.statement.claim as { receivedAt?: unknown }).receivedAt
+      if (typeof receivedAt !== 'string') continue
+      map.set(statement.id, { receivedAt, attesterIsParty: parties.has(statement.attester.account), signerPublicKey: statement.proof?.publicKey })
+    }
+    return map
+  }
+
+  /**
    * Ordering rules no single statement can show (R28–R33, R38, R39): only the hotel confirms, and only once; an
    * entry dispute is filed from check-in on, and a receipted one (bonded at ingest: principal's ENG/DISPUTE Credential on
    * the account and the bond on the ledger) freezes the stay for good — no check-in can be recorded by either side, even
@@ -457,7 +608,13 @@ export class CosignerService {
       if (s.attester.account !== parties.counterparty) throw new Error(`NOT_COUNTERPARTY: only the counterparty confirms the booking (${s.attester.account})`)
       if (firstConfirmation) throw new Error('ALREADY_CONFIRMED: the booking already has a receipted confirmation')
     }
-    if (s.type === 'party.dispute/1') {
+    const proof = st.template.deliveryProof
+    // Any window for the proof type gates it, phased (`type#phase`) or bare: the same match V18 uses.
+    const proofWindowed = proof != null && Object.keys(st.template.attestationWindows ?? {}).some((k) => k.split('#')[0] === proof.statementType)
+    if (proof && proofWindowed && s.type === proof.statementType) this.checkDeliverySequence(st, proof, ledger)
+    if (s.type === 'party.dispute/1' && st.template.dispute) {
+      this.checkDeclaredDispute(st, s, assets, ledger)
+    } else if (s.type === 'party.dispute/1') {
       const isPrincipalDispute = (p: Statement) => p.type === 'party.dispute/1' && p.attester.account === parties.principal
       if (isPrincipalDispute(s) && posted.some(isPrincipalDispute)) throw new Error('ALREADY_DISPUTED: the guest already has a receipted dispute on this deal; one dispute per deal')
       const phase = (s.claim as { phase?: unknown }).phase
@@ -580,6 +737,17 @@ export class CosignerService {
     const { parties, timers } = st.record
     const posted = [...st.attestations.values()].map((a) => a.statement)
     const d = posted.find((p) => p.type === 'party.dispute/1' && p.attester.account === parties.principal)
+    if (st.template.dispute) {
+      // The case opens at the principal dispute, or at a non-passing delivery proof (deliveryProof.onFail).
+      const times: number[] = []
+      if (d) {
+        const issued = Date.parse(d.issuedAt)
+        if (!Number.isNaN(issued)) times.push(issued)
+      }
+      const failedAt = this.verificationFailedAt(st)
+      if (failedAt != null) times.push(failedAt)
+      return times.length ? { kind: 'dispute', at: Math.min(...times) } : undefined
+    }
     if (d) {
       const anchor = Date.parse(((d.claim as { phase?: unknown }).phase === 'settlement' ? timers?.deliveryBy : timers?.checkIn) ?? '')
       const issued = Date.parse(d.issuedAt)
@@ -725,7 +893,7 @@ export class CosignerService {
    */
   private async tickLocked(engagementId: string, quiet: boolean): Promise<TickResult[]> {
     const st = this.live(engagementId)
-    if (st.closed || !st.presigned.size) return []
+    if (st.template.signing === 'live' || st.closed || !st.presigned.size) return []
     const ledger = await this.o.source.snapshot({
       account: st.record.account, assets: this.assetsOf(st.layers, st.record), accounts: [], credentialSubjects: [], historySecs: this.o.historySecs ?? 90 * DAY,
     })
@@ -863,7 +1031,9 @@ export class CosignerService {
       notReceipted.push({ id: s?.id ?? '(none)', type: s?.type, code: 'NOT_RECEIPTED' })
       return false
     })
-    const statements = [...new Map([...stored, ...passed].map((s) => [s?.id, s])).values()]
+    // Stored wins on a shared id. A re-signed copy has the same id and must not replace the receipted
+    // statement, or its new signer would ride that receipt's key skip.
+    const statements = [...new Map([...passed, ...stored].map((s) => [s?.id, s])).values()]
     const assets = this.assetsOf(st.layers, st.record)
 
     // Snapshot: key state for attesters; credentials for payees, attesters and the account.
@@ -884,7 +1054,8 @@ export class CosignerService {
 
     const decided = decide({
       stage: req.stage, proposedTx: tx, engagement, template: st.template, layers: st.layers,
-      mandate: st.mandate, statements, ledger, inflight: mine.map(({ decisionId, txHash, lastLedgerSequence, payouts }) => ({ decisionId, txHash, lastLedgerSequence, payouts })),
+      mandate: st.mandate, statements, ledger, receipted: this.receiptAnchors(st),
+      inflight: mine.map(({ decisionId, txHash, lastLedgerSequence, payouts }) => ({ decisionId, txHash, lastLedgerSequence, payouts })),
     })
     const d: Decision = notReceipted.length ? { ...decided, statementsRejected: [...notReceipted, ...decided.statementsRejected] } : decided
 
@@ -1005,6 +1176,384 @@ export class CosignerService {
       console.warn(`decisions.jsonl export failed: ${String((e as Error)?.message ?? e)}`)
     }
   }
+
+  /** The latest timeout notice, if this live deal has emitted one. */
+  latestTimeout(engagementId: string): TimeoutNotice | null {
+    return this.engagements.get(engagementId)?.timeoutNotice ?? null
+  }
+
+  /**
+   * Facts-only notice that a live timeout is due. No transaction and no decide().
+   * An identical fingerprint is not written to the decision log again.
+   */
+  async timeouts(engagementId: string): Promise<TimeoutNotice | null> {
+    return this.serialized(engagementId, () => this.timeoutsLocked(engagementId))
+  }
+
+  private async timeoutsLocked(engagementId: string): Promise<TimeoutNotice | null> {
+    const st = this.engagements.get(engagementId)
+    if (!st || st.closed || st.template.signing !== 'live') return null
+    const ledger = await this.timeoutLedger(st)
+    if (ledger.accounts[st.record.account]?.exists !== true) return null
+    const due = this.timeoutDue(st, ledger)
+    if (!due) return null
+    const facts = this.timeoutFacts(st, ledger)
+    const noticeFacts = { shipped: facts.shipped, disputeOpen: facts.disputeOpen, balance: facts.balance }
+    const fingerprint = `${due.outcome}|${facts.shipped}|${facts.disputeOpen}|${facts.balance}`
+    const closeMs = Date.parse(ledger.closeTime)
+    const repeatMs = overdueRepeatMs(effectiveParam(st.layers, 'timeoutRepeat'))
+    const retryAt = st.timeoutRetryAt ? Date.parse(st.timeoutRetryAt) : Number.NaN
+    const prev = st.timeoutNotifiedAt ? Date.parse(st.timeoutNotifiedAt) : Number.NaN
+    const same = Boolean(st.timeoutFingerprint === fingerprint && st.timeoutNotice)
+    if (!Number.isNaN(retryAt)) {
+      if (closeMs < retryAt) return null
+    } else if (same && !Number.isNaN(prev) && closeMs < prev + repeatMs) return null
+    // A repeat keeps the signed statement, including claim.ledger. Rewriting notice.ledger alone would disagree with that signature.
+    const notice = same && st.timeoutNotice ? st.timeoutNotice : await this.signTimeoutNotice(st, due, noticeFacts, ledger, fingerprint)
+    await this.store.transaction(async (tx) => {
+      await tx.setMeta(timeoutNoticeKey(engagementId), JSON.stringify(notice))
+      await tx.setMeta(timeoutFingerprintKey(engagementId), fingerprint)
+      await tx.setMeta(timeoutNotifiedAtKey(engagementId), ledger.closeTime)
+      await tx.setMeta(timeoutRetryAtKey(engagementId), '')
+      if (!same) await tx.appendDecision(notice.statement)
+    })
+    st.timeoutNotice = notice
+    st.timeoutFingerprint = fingerprint
+    st.timeoutNotifiedAt = ledger.closeTime
+    st.timeoutRetryAt = undefined
+    if (!same) this.log.push(notice.statement)
+    return notice
+  }
+
+  /** Build a fresh live close and run decide(). A refusal is not stored. */
+  async proposeTimeout(engagementId: string, outcome: 'default.refund' | 'default.release'): Promise<{ decision: 'SIGN' | 'REFUSE'; failing: string[]; proposal?: TimeoutProposal }> {
+    return this.serialized(engagementId, () => this.proposeTimeoutLocked(engagementId, outcome))
+  }
+
+  private async proposeTimeoutLocked(engagementId: string, outcome: 'default.refund' | 'default.release'): Promise<{ decision: 'SIGN' | 'REFUSE'; failing: string[]; proposal?: TimeoutProposal }> {
+    const st = this.live(engagementId)
+    if (st.template.signing !== 'live') throw new Error('NOT_LIVE: this template is not signed live')
+    const ledger = await this.timeoutLedger(st)
+    const due = this.timeoutDue(st, ledger)
+    if (!due || due.outcome !== outcome) {
+      // A failed proof is not "not due": both automatic paths wait on the arbiter.
+      if (this.deliveryGrade(st).failed && st.template.deliveryProof?.onFail === 'dispute') {
+        return { decision: 'REFUSE', failing: ['AWAITING_RULING'] }
+      }
+      return { decision: 'REFUSE', failing: ['NOT_DUE'] }
+    }
+    const txJson = this.timeoutTx(st, ledger, outcome)
+    const txBlob = xrpl.encode(txJson as never)
+    const proposedTxHash = documentHash(unsigned(xrpl.decode(txBlob) as Json))
+    const verdict = await this.decideLocked({ engagementId, stage: outcome, tx: txJson })
+    if (verdict.decision !== 'SIGN') return { decision: 'REFUSE', failing: verdict.failing }
+    const sequence = Number(ledger.accounts[st.record.account]?.sequence)
+    const proposal: TimeoutProposal = {
+      engagementId, outcome, txJson, txBlob, proposedTxHash,
+      builtAtLedger: ledger.index, lastLedgerSequence: Number(txJson.LastLedgerSequence), sequence,
+      balance: this.timeoutFacts(st, ledger).balance,
+    }
+    await this.store.transaction((tx) => tx.setMeta(timeoutProposalKey(engagementId), JSON.stringify(proposal)))
+    st.timeoutProposal = proposal
+    return { decision: 'SIGN', failing: [], proposal }
+  }
+
+  /**
+   * Accept one signature for a stored proposal. The party must sign before the arbiter.
+   * At quorum the combined blob is submitted. tec/tef/tel/tem kills the proposal.
+   */
+  async submitTimeoutSignature(engagementId: string, proposedTxHash: string, signerBlob: string, submit?: (blob: string) => Promise<{ hash: string; final: string; validated: boolean }>): Promise<{ ok: true; ready: boolean; hash?: string; final?: string }> {
+    return this.serialized(engagementId, () => this.submitTimeoutSignatureLocked(engagementId, proposedTxHash, signerBlob, submit))
+  }
+
+  private async submitTimeoutSignatureLocked(engagementId: string, proposedTxHash: string, signerBlob: string, submit?: (blob: string) => Promise<{ hash: string; final: string; validated: boolean }>): Promise<{ ok: true; ready: boolean; hash?: string; final?: string }> {
+    const st = this.live(engagementId)
+    const proposal = st.timeoutProposal
+    if (!proposal || proposal.proposedTxHash !== proposedTxHash) throw new Error('UNKNOWN_PROPOSAL')
+    const ledger = await this.timeoutLedger(st)
+    if (proposal.lastLedgerSequence <= ledger.index) {
+      await this.dropProposal(st)
+      throw new Error('EXPIRED')
+    }
+    const maxAge = Number(effectiveParam(st.layers, 'proposalMaxAge') ?? 20)
+    const sequence = Number(ledger.accounts[st.record.account]?.sequence)
+    const balance = this.timeoutFacts(st, ledger).balance
+    if (sequence !== proposal.sequence || balance !== proposal.balance || ledger.index - proposal.builtAtLedger > maxAge) {
+      await this.dropProposal(st)
+      throw new Error('STALE')
+    }
+    const decoded = xrpl.decode(signerBlob) as Json
+    const signers = (decoded.Signers ?? []) as Array<{ Signer?: { Account?: string; SigningPubKey?: string; TxnSignature?: string } }>
+    if (signers.length !== 1) throw new Error('BAD_SIGNATURE')
+    const signer = signers[0]?.Signer
+    if (!signer?.Account || !signer.SigningPubKey || !signer.TxnSignature) throw new Error('BAD_SIGNATURE')
+    const tx = unsigned(decoded)
+    if (documentHash(tx) !== proposedTxHash) throw new Error('UNKNOWN_PROPOSAL')
+    if (tx.Account !== st.record.account) throw new Error('WRONG_ACCOUNT')
+    let ok = false
+    try {
+      ok = keypairs.deriveAddress(signer.SigningPubKey) === signer.Account && keypairs.verify(encodeForMultisigning(tx as never, signer.Account), signer.TxnSignature, signer.SigningPubKey)
+    } catch { ok = false }
+    if (!ok) throw new Error(`BAD_SIGNATURE: ${signer.Account} signature does not verify`)
+    const arbiter = st.record.parties.arbiter
+    const party = signer.Account === arbiter ? 'arbiter' : 'party'
+    if (party === 'arbiter' && !proposal.partyBlob) throw new Error('ORDER')
+    if (party === 'party') {
+      const sets = st.template.outcomes[proposal.outcome]?.signers ?? []
+      const role = Object.entries(st.record.parties).find(([, a]) => a === signer.Account)?.[0]
+      if (!role || role === 'arbiter' || !sets.some((set) => set.includes(role))) throw new Error('SIGNERS')
+      proposal.partyBlob = signerBlob
+    } else proposal.arbiterBlob = signerBlob
+    if (!proposal.partyBlob || !proposal.arbiterBlob) {
+      await this.store.transaction((w) => w.setMeta(timeoutProposalKey(engagementId), JSON.stringify(proposal)))
+      st.timeoutProposal = proposal
+      return { ok: true, ready: false }
+    }
+    const combined = combine([proposal.partyBlob, proposal.arbiterBlob])
+    if (!submit) {
+      await this.store.transaction((w) => w.setMeta(timeoutProposalKey(engagementId), JSON.stringify(proposal)))
+      st.timeoutProposal = proposal
+      return { ok: true, ready: true }
+    }
+    const sent = await submit(combined)
+    await this.dropProposal(st)
+    if (/^(tec|tef|tel|tem)/.test(sent.final)) throw new Error(`DEAD ${sent.final}`)
+    return { ok: true, ready: true, hash: sent.hash, final: sent.final }
+  }
+
+  /**
+   * The nine §3.4 checks. A production arbiter passes its own validated `ledger`.
+   * Omitting it falls back to this co-signer's source, which is only for tests and the in-process flow.
+   * A receipted dispute also needs the bond on that ledger.
+   */
+  async verifyTimeout(engagementId: string, input: Omit<ArbiterTimeoutInput, 'record' | 'template' | 'layers' | 'ledger'> & { ledger?: LedgerSnapshot }): Promise<ArbiterTimeoutResult> {
+    const st = this.live(engagementId)
+    const ledger = input.ledger ?? await this.timeoutLedger(st)
+    const parties = new Set(Object.values(st.record.parties))
+    const receipted = new Map([...st.attestations.values()].map((a) => [a.statement.id, {
+      receivedAt: String((a.receipt.statement.claim as { receivedAt?: string }).receivedAt ?? ''),
+      attesterIsParty: parties.has(a.statement.attester.account),
+      signerPublicKey: a.statement.proof?.publicKey,
+      type: a.statement.type,
+    }]))
+    return verifyArbiterTimeout({ ...input, record: st.record, template: st.template, layers: st.layers, ledger, receipted })
+  }
+
+  private async dropProposal(st: EngagementState): Promise<void> {
+    st.timeoutProposal = undefined
+    await this.store.transaction((tx) => tx.setMeta(timeoutProposalKey(st.record.engagementId), ''))
+  }
+
+  private async timeoutLedger(st: EngagementState): Promise<LedgerSnapshot> {
+    const parties = st.record.parties
+    const accounts = [parties.principal, parties.cosigner].filter((a): a is string => typeof a === 'string')
+    return this.o.source.snapshot({
+      account: st.record.account, assets: this.assetsOf(st.layers, st.record), accounts,
+      credentialSubjects: [st.record.account, parties.principal ?? ''].filter(Boolean),
+      disputeCredentialTypes: [disputeCredentialType(st.layers)],
+      historySecs: 0,
+    })
+  }
+
+  private timeoutDue(st: EngagementState, ledger: LedgerSnapshot): { outcome: 'default.refund' | 'default.release'; timer: string } | null {
+    const facts = this.timeoutFacts(st, ledger)
+    const closeMs = Date.parse(ledger.closeTime)
+    const ship = Date.parse(st.record.timers?.shipBy ?? '')
+    const inspect = Date.parse(st.record.timers?.inspectBy ?? '')
+    if (!facts.shipped && !facts.failed && !Number.isNaN(ship) && closeMs > ship) return { outcome: 'default.refund', timer: 'shipBy' }
+    if (facts.shipped && !facts.disputeOpen && !Number.isNaN(inspect) && closeMs > inspect) return { outcome: 'default.release', timer: 'inspectBy' }
+    return null
+  }
+
+  private timeoutFacts(st: EngagementState, ledger: LedgerSnapshot): { shipped: boolean; failed: boolean; disputeOpen: boolean; balance: string } {
+    const graded = this.deliveryGrade(st)
+    const shipped = graded.passed
+    const failed = graded.failed
+    const code = st.record.asset ?? st.record.amount?.asset ?? ''
+    const balance = ledger.balances[st.record.account]?.[code] ?? '0'
+    const dispute = [...st.attestations.values()].some((a) => a.statement.type === 'party.dispute/1' && a.statement.attester.account === st.record.parties.principal)
+    const asset = this.assetsOf(st.layers, st.record)[code]
+    let disputeOpen = failed && st.template.deliveryProof?.onFail === 'dispute'
+    if (dispute && asset && typeof st.record.amount?.value === 'string') {
+      try {
+        const bond = effectiveParam(st.layers, 'minDisputeBond')
+        let need = parseAmount(st.record.amount.value, asset)
+        if (typeof bond === 'string') need = need.add(parseAmount(bond, asset))
+        if (parseAmount(balance, asset).cmp(need) >= 0) disputeOpen = true
+      } catch { /* a failed proof keeps the case open */ }
+    }
+    return { shipped, failed, disputeOpen, balance }
+  }
+
+  /** Passing and failing delivery proofs from the named attester. No passField means every proof passes. */
+  private deliveryGrade(st: EngagementState): { passed: boolean; failed: boolean } {
+    const proof = st.template.deliveryProof
+    if (!proof) return { passed: false, failed: false }
+    const accounts = new Set(st.record.attesters?.[proof.attester]?.accounts ?? [])
+    const posted = [...st.attestations.values()].map((a) => a.statement).filter((s) => s.type === proof.statementType && accounts.has(s.attester.account))
+    const failed = posted.some((s) => !deliveryClaimPasses(proof, s.claim))
+    const passed = posted.some((s) => deliveryClaimPasses(proof, s.claim)) && !failed
+    return { passed, failed }
+  }
+
+  /** issuedAt of a non-passing proof, when that proof opens the ruling case. */
+  private verificationFailedAt(st: EngagementState): number | null {
+    const proof = st.template.deliveryProof
+    if (!proof?.passField || proof.onFail !== 'dispute') return null
+    const accounts = new Set(st.record.attesters?.[proof.attester]?.accounts ?? [])
+    const times = [...st.attestations.values()].map((a) => a.statement)
+      .filter((s) => s.type === proof.statementType && accounts.has(s.attester.account) && !deliveryClaimPasses(proof, s.claim))
+      .map((s) => Date.parse(s.issuedAt))
+      .filter((n) => !Number.isNaN(n))
+    return times.length ? Math.min(...times) : null
+  }
+
+  private timeoutTx(st: EngagementState, ledger: LedgerSnapshot, outcome: 'default.refund' | 'default.release'): Json {
+    const code = st.record.asset ?? 'RLUSD'
+    const asset = this.assetsOf(st.layers, st.record)[code]
+    if (!asset?.issuer) throw new Error('NO_ASSET')
+    const balance = this.timeoutFacts(st, ledger).balance
+    const price = parseAmount(String(st.record.amount?.value ?? '0'), asset).minor
+    const held = parseAmount(balance, asset).minor
+    const bps = BigInt(Number(st.record.fee?.bps ?? effectiveParam(st.layers, 'serviceFeeBps') ?? 50))
+    const fee = (price * bps) / 10_000n
+    const payouts = outcome === 'default.refund'
+      ? [{ to: st.record.parties.principal!, partial: true as const }]
+      : [
+          { to: st.record.parties.counterparty!, value: formatAmount(new Amount(code, price - fee), asset.decimals) },
+          { to: st.record.fee!.to, value: formatAmount(new Amount(code, fee), asset.decimals) },
+          ...(held > price ? [{ to: st.record.parties.principal!, partial: true as const }] : []),
+        ]
+    const window = Number(effectiveParam(st.layers, 'maxLedgerWindow') ?? 30)
+    const seq = Number(ledger.accounts[st.record.account]?.sequence)
+    const inc = Number(ledger.reserveIncDrops)
+    return buildCloseBatch({
+      eng: st.record.account, currency: asset.currency, issuer: asset.issuer, payouts, deleteTo: st.record.deleteTo ?? st.record.fee!.to,
+      seq, lastLedgerSequence: ledger.index + window, memos: [memo('eng/basis', outcome)],
+      fees: { base: Number(ledger.baseFeeDrops), inc, reserveBase: 0 }, signatures: 2,
+    })
+  }
+
+  private async signTimeoutNotice(st: EngagementState, due: { outcome: 'default.refund' | 'default.release'; timer: string }, facts: { shipped: boolean; disputeOpen: boolean; balance: string }, ledger: LedgerSnapshot, fingerprint: string): Promise<TimeoutNotice> {
+    const dueAt = due.timer === 'shipBy' ? st.record.timers!.shipBy! : st.record.timers!.inspectBy!
+    const statement = await signStatementAsync({
+      v: 'eng.att/1', type: 'cosigner.timeout/1', engagementId: st.record.engagementId,
+      subject: { outcome: due.outcome, timer: due.timer },
+      claim: { dueAt, ledger: { index: ledger.index, hash: ledger.hash, closeTime: ledger.closeTime }, facts, fingerprint },
+      observedAt: ledger.closeTime, issuedAt: ledger.closeTime, nonce: newNonce(),
+      attester: { account: this.address, kind: 'COSIGNER' },
+    }, this.o.signer)
+    return {
+      engagementId: st.record.engagementId, outcome: due.outcome, timer: due.timer, dueAt,
+      ledger: { index: ledger.index, hash: ledger.hash, closeTime: ledger.closeTime },
+      facts, signerSets: st.template.outcomes[due.outcome]?.signers ?? [], statement, fingerprint,
+    }
+  }
+
+  /**
+   * Ruling-overdue page (spec §4.4). Nothing is signed. Fires once the validated close time is past
+   * caseOpenedAt + the escalate timer, then again every params.rulingOverdueRepeat, until the account is gone.
+   * A receipted ruling does not stop it.
+   */
+  async overdue(engagementId: string): Promise<RulingOverdue | null> {
+    return this.serialized(engagementId, () => this.overdueLocked(engagementId))
+  }
+
+  private async overdueLocked(engagementId: string): Promise<RulingOverdue | null> {
+    const st = this.engagements.get(engagementId)
+    if (!st || st.closed) return null
+    const name = st.template.dispute?.overdueTimer
+    const timer = name ? st.template.timers?.[name] : undefined
+    if (!timer || timer.onExpire !== 'escalate') return null
+    const opened = this.caseOpenedAt(st)
+    if (!opened || opened.kind !== 'dispute') return null
+    const dueAtMs = opened.at + timer.durationSecs * 1000
+    const assets = this.assetsOf(st.layers, st.record)
+    const ledger = await this.o.source.snapshot({
+      account: st.record.account, assets, accounts: [], credentialSubjects: [], historySecs: 0,
+    })
+    if (ledger.accounts[st.record.account]?.exists !== true) return null
+    const closeMs = Date.parse(ledger.closeTime)
+    if (Number.isNaN(closeMs) || closeMs <= dueAtMs) return null
+    const repeatMs = overdueRepeatMs(effectiveParam(st.layers, 'rulingOverdueRepeat'))
+    const retryAt = st.alertRetryAt ? Date.parse(st.alertRetryAt) : Number.NaN
+    const prev = st.alertedAt ? Date.parse(st.alertedAt) : Number.NaN
+    if (!Number.isNaN(retryAt)) {
+      if (closeMs < retryAt) return null
+    } else if (!Number.isNaN(prev) && closeMs < prev + repeatMs) return null
+    await this.store.transaction(async (tx) => {
+      await tx.setMeta(alertedAtKey(engagementId), ledger.closeTime)
+      await tx.setMeta(alertRetryAtKey(engagementId), '')
+    })
+    st.alertedAt = ledger.closeTime
+    st.alertRetryAt = undefined
+    const rulingReceipted = [...st.attestations.values()].some((a) => a.statement.type === 'party.ruling/1' && a.statement.attester.account === st.record.parties.arbiter)
+    return {
+      alert: 'RULING_OVERDUE',
+      engagementId,
+      caseOpenedAt: new Date(opened.at).toISOString(),
+      dueAt: new Date(dueAtMs).toISOString(),
+      rulingReceipted,
+    }
+  }
+
+  /**
+   * The scheduler reports whether the webhook (if any) accepted the alert. A failure pulls the next
+   * attempt forward by a bounded backoff, instead of waiting out rulingOverdueRepeat.
+   */
+  async noteAlertDelivery(engagementId: string, delivered: boolean): Promise<void> {
+    return this.serialized(engagementId, async () => {
+      const st = this.engagements.get(engagementId)
+      if (!st) return
+      if (delivered) {
+        st.alertFailures = 0
+        st.alertRetryAt = undefined
+        await this.store.transaction(async (tx) => {
+          await tx.setMeta(alertFailuresKey(engagementId), '0')
+          await tx.setMeta(alertRetryAtKey(engagementId), '')
+        })
+        return
+      }
+      const failures = (st.alertFailures ?? 0) + 1
+      const base = Date.parse(st.alertedAt ?? '')
+      const retryAt = new Date((Number.isNaN(base) ? Date.now() : base) + alertRetryBackoffMs(failures)).toISOString()
+      st.alertFailures = failures
+      st.alertRetryAt = retryAt
+      await this.store.transaction(async (tx) => {
+        await tx.setMeta(alertFailuresKey(engagementId), String(failures))
+        await tx.setMeta(alertRetryAtKey(engagementId), retryAt)
+      })
+    })
+  }
+
+  /**
+   * The scheduler reports whether the timeout webhook accepted the notice. A failure pulls the next
+   * attempt forward by the same bounded backoff as a ruling alert, instead of waiting out timeoutRepeat.
+   */
+  async noteTimeoutDelivery(engagementId: string, delivered: boolean): Promise<void> {
+    return this.serialized(engagementId, async () => {
+      const st = this.engagements.get(engagementId)
+      if (!st) return
+      if (delivered) {
+        st.timeoutFailures = 0
+        st.timeoutRetryAt = undefined
+        await this.store.transaction(async (tx) => {
+          await tx.setMeta(timeoutFailuresKey(engagementId), '0')
+          await tx.setMeta(timeoutRetryAtKey(engagementId), '')
+        })
+        return
+      }
+      const failures = (st.timeoutFailures ?? 0) + 1
+      const base = Date.parse(st.timeoutNotifiedAt ?? '')
+      const retryAt = new Date((Number.isNaN(base) ? Date.now() : base) + alertRetryBackoffMs(failures)).toISOString()
+      st.timeoutFailures = failures
+      st.timeoutRetryAt = retryAt
+      await this.store.transaction(async (tx) => {
+        await tx.setMeta(timeoutFailuresKey(engagementId), String(failures))
+        await tx.setMeta(timeoutRetryAtKey(engagementId), retryAt)
+      })
+    })
+  }
 }
 
 /** "default.chargebackStay#2" → ["default.chargebackStay", "2"]; a name without '#' → [name, undefined]. */
@@ -1124,4 +1673,159 @@ function seqOf(tx: Json): { sequence?: number; ticket?: number } {
 
 function emptyLedger(account: string): LedgerSnapshot {
   return { index: 0, hash: '', closeTime: new Date(0).toISOString(), baseFeeDrops: '10', reserveIncDrops: '0', accounts: {}, balances: { [account]: {} }, credentials: [], history: {} }
+}
+
+const alertedAtKey = (engagementId: string): string => `alertedAt:${engagementId}`
+const timeoutNoticeKey = (engagementId: string): string => `timeoutNotice:${engagementId}`
+const timeoutFingerprintKey = (engagementId: string): string => `timeoutFingerprint:${engagementId}`
+const timeoutNotifiedAtKey = (engagementId: string): string => `timeoutNotifiedAt:${engagementId}`
+const timeoutRetryAtKey = (engagementId: string): string => `timeoutRetryAt:${engagementId}`
+const timeoutFailuresKey = (engagementId: string): string => `timeoutFailures:${engagementId}`
+const timeoutProposalKey = (engagementId: string): string => `timeoutProposal:${engagementId}`
+function parseJson<T>(raw: string | undefined): T | undefined {
+  if (!raw) return undefined
+  try { return JSON.parse(raw) as T } catch { return undefined }
+}
+const alertRetryAtKey = (engagementId: string): string => `alertRetryAt:${engagementId}`
+const alertFailuresKey = (engagementId: string): string => `alertFailures:${engagementId}`
+const OVERDUE_REPEAT_FALLBACK_MS = 86_400_000
+/** Ledger-time waits after a failed webhook: 1m, 5m, 15m, then 1h. All shorter than the 24h repeat. */
+export function alertRetryBackoffMs(failures: number): number {
+  const steps = [60_000, 300_000, 900_000, 3_600_000]
+  return steps[Math.min(Math.max(failures, 1), steps.length) - 1]
+}
+function overdueRepeatMs(raw: unknown): number {
+  if (typeof raw === 'string') {
+    try { return celDurationMs(raw) } catch { /* missing or unusable: 24h */ }
+  }
+  return OVERDUE_REPEAT_FALLBACK_MS
+}
+
+/**
+ * Deal-timer and mandate checks for a template that has shipBy and inspectBy (marketplace-escrow@1 §3).
+ * Hotel templates have neither timer, so they return immediately. The 24h and 7d floors come from the
+ * policy params, not from hardcoded template constants. The template must declare its deliveryProof (V18),
+ * and the record must name an account in that attester slot. Returns the first problem, or undefined.
+ * The mandate is `party.mandate/1` for this engagement, signed by the principal. The signing key
+ * is checked against the ledger after the snapshot: the principal's master key, unless that key is
+ * disabled, or the principal's current RegularKey. `claim.payee` and `claim.maximum` are the only
+ * amount fields. `claim.maximum` is a decimal string or `{ currency, value }`.
+ */
+function marketplaceEscrowTermsFindings(record: EngagementRecord, mandate: Statement | null, template: Template, layers: PolicyDoc[]): string | undefined {
+  if (!template.timers?.shipBy || !template.timers?.inspectBy) return undefined
+  const open = Date.parse(record.timers?.open ?? '')
+  const ship = Date.parse(record.timers?.shipBy ?? '')
+  const inspect = Date.parse(record.timers?.inspectBy ?? '')
+  if (!(open < ship && ship < inspect)) return 'record.timers must satisfy open < shipBy < inspectBy'
+  const shipWindow = policyDuration(layers, 'minShipWindow')
+  if (typeof shipWindow !== 'number') return shipWindow
+  const inspectGap = policyDuration(layers, 'minInspectGap')
+  if (typeof inspectGap !== 'number') return inspectGap
+  if (ship - open < shipWindow) return `shipBy − open is under minShipWindow (${shipWindow / 1000}s)`
+  if (inspect - ship < inspectGap) return `inspectBy − shipBy is under minInspectGap (${inspectGap / 1000}s)`
+  const proof = template.deliveryProof
+  if (!proof) return 'the template has shipBy and inspectBy but declares no deliveryProof'
+  // A type a party may sign could be posted first by that party and block the real proof as ALREADY_SHIPPED.
+  // V18 in @eng/core cannot read the statement registry, so the co-signer checks it here.
+  const selfAttest = REGISTRY[proof.statementType]?.selfAttest
+  if (selfAttest !== 'never') return `deliveryProof.statementType ${proof.statementType} must be a registered type no party may sign (selfAttest "never"), got ${JSON.stringify(selfAttest ?? null)}`
+  const accounts = record.attesters?.[proof.attester]?.accounts
+  if (!Array.isArray(accounts) || accounts.length === 0 || accounts.some((a) => typeof a !== 'string' || a.length === 0)) {
+    return `record.attesters.${proof.attester}.accounts must name the delivery attester`
+  }
+  if (record.terms?.rulingWindow !== undefined) return 'terms.rulingWindow is not a term of this deal'
+  if (!mandate) return "the buyer's mandate is required"
+  if (mandate.type !== 'party.mandate/1') return 'the mandate type must be party.mandate/1'
+  if (mandate.engagementId !== record.engagementId) return 'the mandate is for a different engagement'
+  const signed = verifyStatement(mandate)
+  if (!signed.ok) return 'the mandate signature is invalid'
+  if (mandate.attester?.account !== record.parties.principal) return 'the mandate attester must be the principal'
+  const payee = mandatePayee(mandate.claim)
+  if (payee !== record.parties.counterparty) return 'the seller is not the mandate payee'
+  const assets = resolvedAssets(layers, record.trust)
+  const asset = assets[record.amount?.asset ?? record.asset ?? template.asset.code]
+  if (!asset || typeof record.amount?.value !== 'string') return 'the deal has no amount in a known asset'
+  const maximum = mandateMaximum(mandate.claim, asset.code)
+  if ('error' in maximum) return maximum.error
+  try {
+    if (parseAmount(record.amount.value, asset).cmp(parseAmount(maximum.value, asset)) > 0) return 'the amount is over the mandate maximum'
+  } catch {
+    return 'the mandate maximum is not an amount of the deal asset'
+  }
+  return undefined
+}
+
+/**
+ * If the template's `deliveryProof.credentialType` Credential (marketplace-escrow@1: ENG/ATTESTER/SHIPPING)
+ * is present for a named delivery attester, its expiry must be ≥ inspectBy.
+ */
+/** A proof with no passField passes. Otherwise claim[passField] must equal passValue. */
+function deliveryClaimPasses(proof: DeliveryProof, claim: unknown): boolean {
+  if (!proof.passField) return true
+  if (!claim || typeof claim !== 'object') return false
+  return (claim as Record<string, unknown>)[proof.passField] === proof.passValue
+}
+
+function deliveryCredentialFinding(record: EngagementRecord, template: Template, ledger: LedgerSnapshot): string | undefined {
+  const proof = template.deliveryProof
+  if (!template.timers?.shipBy || !template.timers?.inspectBy || !proof) return undefined
+  const inspect = Date.parse(record.timers?.inspectBy ?? '')
+  if (Number.isNaN(inspect)) return undefined
+  const accounts = new Set(record.attesters?.[proof.attester]?.accounts ?? [])
+  for (const c of ledger.credentials) {
+    if (c.type !== proof.credentialType || !accounts.has(c.subject)) continue
+    if (c.expiration == null) continue
+    const exp = Date.parse(c.expiration)
+    if (Number.isNaN(exp) || exp < inspect) return `${proof.credentialType} credential for ${c.subject} expires before inspectBy`
+  }
+  return undefined
+}
+
+function policyDuration(layers: PolicyDoc[], name: string): number | string {
+  const raw = effectiveParam(layers, name)
+  if (typeof raw !== 'string') return `policy param ${name} is missing`
+  try { return celDurationMs(raw) } catch { return `policy param ${name} is not a duration` }
+}
+
+/**
+ * The mandate signing key must be the principal's master key, or the principal's current RegularKey.
+ * A disabled master key does not count. An account the ledger has not seen can still sign with its
+ * master key. This is the same rule the statement pipeline uses for an attester.
+ */
+function marketplaceMandateSignerFinding(record: EngagementRecord, mandate: Statement | null, ledger: LedgerSnapshot): string | undefined {
+  if (!mandate) return undefined
+  const signed = verifyStatement(mandate)
+  if (!signed.ok) return undefined
+  const account = record.parties.principal
+  if (typeof account !== 'string' || !mandateKeyAuthorized(ledger, account, signed.signerAddress)) {
+    return 'the mandate must be signed by the principal'
+  }
+  return undefined
+}
+
+function mandateKeyAuthorized(ledger: LedgerSnapshot, account: string, signerAddress: string): boolean {
+  const a = ledger.accounts[account]
+  if (!a || !a.exists) return signerAddress === account
+  if (signerAddress === account) return !a.masterDisabled
+  return a.regularKey === signerAddress
+}
+
+function mandatePayee(claim: unknown): string | undefined {
+  if (!claim || typeof claim !== 'object') return undefined
+  const raw = (claim as { payee?: unknown }).payee
+  return typeof raw === 'string' ? raw : undefined
+}
+
+function mandateMaximum(claim: unknown, assetCode: string): { value: string } | { error: string } {
+  if (!claim || typeof claim !== 'object') return { error: 'the mandate has no maximum' }
+  const raw = (claim as { maximum?: unknown }).maximum
+  if (typeof raw === 'string') return { value: raw }
+  if (raw && typeof raw === 'object') {
+    const value = (raw as { value?: unknown }).value
+    const currency = (raw as { currency?: unknown }).currency
+    if (typeof value !== 'string') return { error: 'the mandate has no maximum' }
+    if (currency !== assetCode) return { error: `the mandate maximum currency must be ${assetCode}` }
+    return { value }
+  }
+  return { error: 'the mandate has no maximum' }
 }

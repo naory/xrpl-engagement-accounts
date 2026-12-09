@@ -1,0 +1,111 @@
+{
+  "templateId": "settlement-vault/asset-transfer@1",
+  "class": "escrow",
+  "description": "Sale of a registered asset. The buyer funds the price. A named registry posts registry.transfer/1. There is no holdback: on a recorded transfer the seller is paid the price less the fee. The seller cannot post that statement. No milestones. Every outcome is signed live: no pre-signed transactions and no Tickets. The same 3/3/4/2 weights and quorum 7 as marketplace-escrow@1. The arbiter plus either party can move the funds, and the payout is still checked for the winner. Missed deadlines are advice the co-signer publishes: the ledger does not enforce them.",
+  "asset": { "code": "RLUSD" },
+  "roles": {
+    "principal": { "weight": 3, "kind": "principal", "operatedBy": "external" },
+    "counterparty": { "weight": 3, "kind": "counterparty", "operatedBy": "external" },
+    "arbiter": { "weight": 4, "kind": "arbiter", "operatedBy": "external", "accreditation": "service" },
+    "cosigner": { "weight": 2, "kind": "cosigner", "operatedBy": "service" }
+  },
+  "quorum": 7,
+  "outcomes": {
+    "release.confirm": {
+      "description": "The buyer confirms the transfer: the seller is paid the price less the fee, with nothing held back; anything extra goes back to the buyer.",
+      "signers": [["principal", "counterparty", "cosigner"]],
+      "blueprint": "close.split",
+      "policyStage": "release.confirm",
+      "enforcement": "ledger"
+    },
+    "refund.agreed": {
+      "description": "Buyer and seller cancel: everything goes back to the buyer.",
+      "signers": [["principal", "counterparty", "cosigner"]],
+      "blueprint": "close.refundAll",
+      "policyStage": "refund.agreed",
+      "enforcement": "ledger"
+    },
+    "dispute.refund": {
+      "description": "The arbiter rules for the buyer and signs with the buyer: everything, bond included, back to the buyer. The co-signer is not involved.",
+      "signers": [["arbiter", "principal"]],
+      "blueprint": "close.refundAll",
+      "policyStage": null,
+      "enforcement": "none",
+      "requires": "ruling"
+    },
+    "dispute.release": {
+      "description": "The arbiter rules for the seller and signs with the seller: the price less the fee, with nothing held back. The co-signer is not involved.",
+      "signers": [["arbiter", "counterparty"]],
+      "blueprint": "close.split",
+      "policyStage": null,
+      "enforcement": "none",
+      "requires": "ruling"
+    },
+    "default.refund": {
+      "description": "The registry never recorded the transfer by shipBy. The co-signer emits a signed timeout notice; on request it builds a short-lived proposal that either party signs first, then the arbiter verifies independently, signs and submits: the whole balance (a sweep) goes back to the buyer. Either party can be the first signer. The arbiter plus one party can move the funds. The ledger does not enforce the deadline.",
+      "signers": [["arbiter", "principal"], ["arbiter", "counterparty"]],
+      "blueprint": "close.refundAll",
+      "policyStage": "default.refund",
+      "enforcement": "advisory",
+      "requires": "timeout"
+    },
+    "default.release": {
+      "description": "The registry recorded the transfer, and the buyer did not dispute by inspectBy. The co-signer emits a signed timeout notice; on request it builds a short-lived proposal that either party signs first, then the arbiter verifies independently, signs and submits: the seller is paid the price less the fee, with nothing held back, and anything extra is swept back to the buyer. Either party can be the first signer. The arbiter plus one party can move the funds. The ledger does not enforce the deadline.",
+      "signers": [["arbiter", "principal"], ["arbiter", "counterparty"]],
+      "blueprint": "close.split",
+      "policyStage": "default.release",
+      "enforcement": "advisory",
+      "requires": "timeout"
+    }
+  },
+  "timers": {
+    "shipBy": {
+      "description": "Transfer deadline, kept under the name shipBy. The named registry must post registry.transfer/1 by this time. With no transfer, the co-signer emits a signed timeout notice for default.refund.",
+      "from": "open",
+      "durationSecs": 259200,
+      "onExpire": "default.refund"
+    },
+    "inspectBy": {
+      "description": "The buyer's window to dispute a recorded transfer. At expiry, a transfer with no open dispute makes the co-signer emit a signed timeout notice for default.release. Nothing is held back.",
+      "from": "open",
+      "durationSecs": 864000,
+      "onExpire": "default.release"
+    },
+    "rulingDueBy": {
+      "description": "Arbiter SLA for an open dispute. Expiry raises a RULING_OVERDUE ops alert that repeats until the account is deleted; it moves no money, and a later ruling is still accepted.",
+      "from": "disputeOpened",
+      "durationSecs": 432000,
+      "onExpire": "escalate"
+    }
+  },
+  "attestationWindows": {
+    "registry.transfer/1": "shipBy",
+    "party.dispute/1": "inspectBy"
+  },
+  "deliveryProof": {
+    "attester": "registry",
+    "statementType": "registry.transfer/1",
+    "credentialType": "ENG/ATTESTER/REGISTRY"
+  },
+  "dispute": {
+    "by": ["principal"],
+    "bond": { "base": "amount", "plusParam": "minDisputeBond" },
+    "lateRuling": "accept",
+    "overdueTimer": "rulingDueBy"
+  },
+  "blueprints": {
+    "close.split": {
+      "steps": ["pay.counterparty?", "pay.serviceFee?", "pay.principal?", "trustline.remove", "account.delete"],
+      "closes": true
+    },
+    "close.refundAll": {
+      "steps": ["pay.principal", "trustline.remove", "account.delete"],
+      "closes": true
+    }
+  },
+  "reserveObjects": { "trustlines": 1, "signerList": 1 },
+  "fees": { "serviceFeeBps": 50, "paidBy": "counterparty" },
+  "policyRef": "pol_asset-transfer@1.0.0",
+  "baselineRef": "pol_baseline@1.2.0",
+  "signing": "live"
+}

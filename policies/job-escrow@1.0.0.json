@@ -1,0 +1,214 @@
+{
+  "policyId": "pol_job-escrow",
+  "version": "1.0.0",
+  "layer": "template",
+  "baselineRef": "pol_baseline@1.2.0",
+  "appliesTo": ["settlement-vault/job-escrow@1"],
+  "language": "cel-eng/1",
+  "registry": "att-registry@2026.11",
+  "assets": {
+    "RLUSD": {
+      "code": "RLUSD",
+      "kind": "IOU",
+      "currency": "524C555344000000000000000000000000000000",
+      "issuer": "$slot:rlusd.issuer",
+      "decimals": 6
+    }
+  },
+  "constraints": { "allowedRails": ["xrpl"], "allowedAssets": ["RLUSD"] },
+  "params": {
+    "serviceFeeBps": 50,
+    "minDisputeBond": "0.50",
+    "minShipWindow": "86400s",
+    "minInspectGap": "604800s",
+    "rulingOverdueRepeat": "86400s",
+    "maxLedgerWindow": 30,
+    "timeoutRepeat": "86400s",
+    "proposalMaxAge": 20,
+    "timeoutUnsettledAfter": "604800s",
+    "arbiterCredentialType": "ENG/ARBITER",
+    "disputeCredentialType": "ENG/DISPUTE",
+    "arbiterIssuers": ["$slot:arbiter.accreditor"]
+  },
+  "definitions": {
+    "price": "amt(eng.amount.value, 'RLUSD')",
+    "balance": "ledger.balance(eng.account, 'RLUSD')",
+    "certificates": "att.list('inspection.certificate/1', 'verifier')",
+    "delivered": "size(def.certificates) > 0",
+    "disputes": "att.list('party.dispute/1', 'principal')",
+    "bondedDispute": "size(def.disputes) > 0 && def.balance >= def.price + amt(params.minDisputeBond, 'RLUSD')",
+    "toProvider": "tx.payouts.to(eng.parties.counterparty, 'RLUSD')",
+    "toFee": "tx.payouts.to(eng.fee.to, 'RLUSD')",
+    "toClient": "tx.payouts.to(eng.parties.principal, 'RLUSD')"
+  },
+  "stages": {
+    "default.refund": {
+      "enforcement": "advisory",
+      "rules": [
+        {
+          "id": "JR0",
+          "title": "Signed live, expires soon",
+          "reason": "NOT_LIVE",
+          "check": "!tx.usesTicket && tx.hasLastLedgerSequence && tx.lastLedgerSequence > ledgerIndex && tx.lastLedgerSequence <= ledgerIndex + params.maxLedgerWindow",
+          "message": "A timeout settlement is signed live after the deadline: it uses the account Sequence (no Ticket), has not expired, and expires within a few ledgers."
+        },
+        {
+          "id": "JR5",
+          "title": "Labelled for this outcome",
+          "reason": "WRONG_BASIS",
+          "check": "tx.memo('eng/basis') == 'default.refund'",
+          "message": "The transaction names this outcome (automatic refund) in its eng/basis memo."
+        },
+        {
+          "id": "JR1",
+          "title": "Refund is due",
+          "reason": "NOT_DUE",
+          "check": "now > timestamp(eng.timers.shipBy)",
+          "message": "The automatic refund runs only after the delivery deadline. Before that, the verifier still has time to post a certificate."
+        },
+        {
+          "id": "JR2",
+          "title": "No certificate was posted",
+          "reason": "DELIVERED",
+          "check": "!def.delivered",
+          "message": "If the named verifier already posted a certificate, pass or fail, the never-delivered refund does not apply. A fail opens the ruling case instead of refunding."
+        },
+        {
+          "id": "JR3",
+          "title": "Valid refund",
+          "reason": "TX_SHAPE",
+          "check": "tx.matchesBlueprint('close.refundAll')",
+          "message": "The refund pays the client and closes the account, in one transaction."
+        },
+        {
+          "id": "JR4",
+          "title": "Everything goes back to the client",
+          "reason": "PAYOUT_MISMATCH",
+          "check": "def.toClient == def.balance && tx.payouts.count() == 1 && tx.payouts.hasResidual()",
+          "message": "The client gets back every last cent in the account, with no fee, as one sweep of the whole balance."
+        }
+      ]
+    },
+    "default.release": {
+      "enforcement": "advisory",
+      "rules": [
+        {
+          "id": "JL0",
+          "title": "Signed live, expires soon",
+          "reason": "NOT_LIVE",
+          "check": "!tx.usesTicket && tx.hasLastLedgerSequence && tx.lastLedgerSequence > ledgerIndex && tx.lastLedgerSequence <= ledgerIndex + params.maxLedgerWindow",
+          "message": "A timeout settlement is signed live after the deadline: it uses the account Sequence (no Ticket), has not expired, and expires within a few ledgers."
+        },
+        {
+          "id": "JL7",
+          "title": "Labelled for this outcome",
+          "reason": "WRONG_BASIS",
+          "check": "tx.memo('eng/basis') == 'default.release'",
+          "message": "The transaction names this outcome (automatic release) in its eng/basis memo."
+        },
+        {
+          "id": "JL1",
+          "title": "Release is due",
+          "reason": "NOT_DUE",
+          "check": "now > timestamp(eng.timers.inspectBy)",
+          "message": "The automatic release runs only after the client's dispute window. It does not lapse because an arbiter stayed silent."
+        },
+        {
+          "id": "JL2",
+          "title": "A certificate was posted",
+          "reason": "NOT_DELIVERED",
+          "check": "def.delivered",
+          "message": "Without a certificate from the named verifier the provider is not paid. That job refunds instead."
+        },
+        {
+          "id": "JL8",
+          "title": "The verifier passed the work",
+          "reason": "VERIFICATION_FAILED",
+          "when": "def.delivered",
+          "check": "att.latest('inspection.certificate/1', 'verifier').claim.result == 'pass'",
+          "message": "A certificate whose result is not pass blocks the automatic release and leaves the ruling case open. It does not refund by itself."
+        },
+        {
+          "id": "JL3",
+          "title": "No open dispute",
+          "reason": "DISPUTE_OPEN",
+          "check": "!def.bondedDispute",
+          "message": "An open client dispute blocks the automatic release until the account closes. Time passing, including the arbiter's deadline, does not clear it."
+        },
+        {
+          "id": "JL4",
+          "title": "The price is in the account",
+          "reason": "BALANCE_CHANGED",
+          "check": "def.balance >= def.price",
+          "message": "The release needs at least the price in the account. Anything more does not stop it: it goes back to the client."
+        },
+        {
+          "id": "JL5",
+          "title": "Valid release",
+          "reason": "TX_SHAPE",
+          "check": "tx.matchesBlueprint('close.split')",
+          "message": "The release pays the provider (less the fee), returns anything extra to the client, and closes the account, in one transaction built live at the deadline."
+        },
+        {
+          "id": "JL6",
+          "title": "Provider gets the price, the client gets any extra",
+          "reason": "PAYOUT_MISMATCH",
+          "check": "def.toProvider + def.toFee == def.price && def.toFee == bps(def.toProvider + def.toFee, params.serviceFeeBps) && def.toClient + def.price == def.balance && tx.payouts.hasResidual() == (def.balance > def.price)",
+          "message": "The provider is paid exactly the price, less the fee. Anything else in the account goes back to the client as a sweep of the remainder."
+        }
+      ]
+    },
+    "release.confirm": {
+      "enforcement": "ledger",
+      "rules": [
+        {
+          "id": "JC1",
+          "title": "Valid confirmation",
+          "reason": "TX_SHAPE",
+          "check": "tx.matchesBlueprint('close.split')",
+          "message": "The client confirming the work splits the money and closes the account, in one transaction."
+        },
+        {
+          "id": "JC2",
+          "title": "Provider and fee make the price",
+          "reason": "PAYOUT_MISMATCH",
+          "check": "def.toProvider + def.toFee == def.price",
+          "message": "The provider and the service fee together equal the price. Anything extra can go back to the client."
+        },
+        {
+          "id": "JC3",
+          "title": "Correct service fee",
+          "reason": "FEE_MISMATCH",
+          "check": "def.toFee == bps(def.toProvider + def.toFee, params.serviceFeeBps)",
+          "message": "The service takes 0.5% of the price the provider receives. Money returned to the client carries no fee."
+        },
+        {
+          "id": "JC4",
+          "title": "Pays only client, provider and fee",
+          "reason": "BAD_PAYEE",
+          "check": "tx.payouts.destinations().all(d, d in [eng.parties.principal, eng.parties.counterparty, eng.fee.to])",
+          "message": "A confirmation can only pay the client, the provider, and the service fee."
+        }
+      ]
+    },
+    "refund.agreed": {
+      "enforcement": "ledger",
+      "rules": [
+        {
+          "id": "JA1",
+          "title": "Valid agreed refund",
+          "reason": "TX_SHAPE",
+          "check": "tx.matchesBlueprint('close.refundAll')",
+          "message": "An agreed cancel sends everything to the client and closes the account, in one transaction."
+        },
+        {
+          "id": "JA2",
+          "title": "Full balance to the client",
+          "reason": "PAYOUT_MISMATCH",
+          "check": "def.toClient == def.balance",
+          "message": "Everything in the account goes back to the client, with no fee."
+        }
+      ]
+    }
+  }
+}

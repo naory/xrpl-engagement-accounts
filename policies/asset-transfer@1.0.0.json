@@ -1,0 +1,206 @@
+{
+  "policyId": "pol_asset-transfer",
+  "version": "1.0.0",
+  "layer": "template",
+  "baselineRef": "pol_baseline@1.2.0",
+  "appliesTo": ["settlement-vault/asset-transfer@1"],
+  "language": "cel-eng/1",
+  "registry": "att-registry@2026.11",
+  "assets": {
+    "RLUSD": {
+      "code": "RLUSD",
+      "kind": "IOU",
+      "currency": "524C555344000000000000000000000000000000",
+      "issuer": "$slot:rlusd.issuer",
+      "decimals": 6
+    }
+  },
+  "constraints": { "allowedRails": ["xrpl"], "allowedAssets": ["RLUSD"] },
+  "params": {
+    "serviceFeeBps": 50,
+    "minDisputeBond": "0.50",
+    "minShipWindow": "86400s",
+    "minInspectGap": "604800s",
+    "rulingOverdueRepeat": "86400s",
+    "maxLedgerWindow": 30,
+    "timeoutRepeat": "86400s",
+    "proposalMaxAge": 20,
+    "timeoutUnsettledAfter": "604800s",
+    "arbiterCredentialType": "ENG/ARBITER",
+    "disputeCredentialType": "ENG/DISPUTE",
+    "arbiterIssuers": ["$slot:arbiter.accreditor"]
+  },
+  "definitions": {
+    "price": "amt(eng.amount.value, 'RLUSD')",
+    "balance": "ledger.balance(eng.account, 'RLUSD')",
+    "transfers": "att.list('registry.transfer/1', 'registry')",
+    "transferred": "size(def.transfers) > 0",
+    "disputes": "att.list('party.dispute/1', 'principal')",
+    "bondedDispute": "size(def.disputes) > 0 && def.balance >= def.price + amt(params.minDisputeBond, 'RLUSD')",
+    "toSeller": "tx.payouts.to(eng.parties.counterparty, 'RLUSD')",
+    "toFee": "tx.payouts.to(eng.fee.to, 'RLUSD')",
+    "toBuyer": "tx.payouts.to(eng.parties.principal, 'RLUSD')"
+  },
+  "stages": {
+    "default.refund": {
+      "enforcement": "advisory",
+      "rules": [
+        {
+          "id": "AR0",
+          "title": "Signed live, expires soon",
+          "reason": "NOT_LIVE",
+          "check": "!tx.usesTicket && tx.hasLastLedgerSequence && tx.lastLedgerSequence > ledgerIndex && tx.lastLedgerSequence <= ledgerIndex + params.maxLedgerWindow",
+          "message": "A timeout settlement is signed live after the deadline: it uses the account Sequence (no Ticket), has not expired, and expires within a few ledgers."
+        },
+        {
+          "id": "AR5",
+          "title": "Labelled for this outcome",
+          "reason": "WRONG_BASIS",
+          "check": "tx.memo('eng/basis') == 'default.refund'",
+          "message": "The transaction names this outcome (automatic refund) in its eng/basis memo."
+        },
+        {
+          "id": "AR1",
+          "title": "Refund is due",
+          "reason": "NOT_DUE",
+          "check": "now > timestamp(eng.timers.shipBy)",
+          "message": "The automatic refund runs only after the transfer deadline. Before that, the registry still has time to record the transfer."
+        },
+        {
+          "id": "AR2",
+          "title": "No transfer was recorded",
+          "reason": "TRANSFERRED",
+          "check": "!def.transferred",
+          "message": "If the named registry already recorded the transfer, the never-transferred refund does not apply."
+        },
+        {
+          "id": "AR3",
+          "title": "Valid refund",
+          "reason": "TX_SHAPE",
+          "check": "tx.matchesBlueprint('close.refundAll')",
+          "message": "The refund pays the buyer and closes the account, in one transaction."
+        },
+        {
+          "id": "AR4",
+          "title": "Everything goes back to the buyer",
+          "reason": "PAYOUT_MISMATCH",
+          "check": "def.toBuyer == def.balance && tx.payouts.count() == 1 && tx.payouts.hasResidual()",
+          "message": "The buyer gets back every last cent in the account, with no fee, as one sweep of the whole balance."
+        }
+      ]
+    },
+    "default.release": {
+      "enforcement": "advisory",
+      "rules": [
+        {
+          "id": "AL0",
+          "title": "Signed live, expires soon",
+          "reason": "NOT_LIVE",
+          "check": "!tx.usesTicket && tx.hasLastLedgerSequence && tx.lastLedgerSequence > ledgerIndex && tx.lastLedgerSequence <= ledgerIndex + params.maxLedgerWindow",
+          "message": "A timeout settlement is signed live after the deadline: it uses the account Sequence (no Ticket), has not expired, and expires within a few ledgers."
+        },
+        {
+          "id": "AL7",
+          "title": "Labelled for this outcome",
+          "reason": "WRONG_BASIS",
+          "check": "tx.memo('eng/basis') == 'default.release'",
+          "message": "The transaction names this outcome (automatic release) in its eng/basis memo."
+        },
+        {
+          "id": "AL1",
+          "title": "Release is due",
+          "reason": "NOT_DUE",
+          "check": "now > timestamp(eng.timers.inspectBy)",
+          "message": "The automatic release runs only after the buyer's dispute window. It does not lapse because an arbiter stayed silent."
+        },
+        {
+          "id": "AL2",
+          "title": "The registry recorded the transfer",
+          "reason": "NOT_TRANSFERRED",
+          "check": "def.transferred",
+          "message": "Without a transfer recorded by the named registry the seller is not paid. That sale refunds instead."
+        },
+        {
+          "id": "AL3",
+          "title": "No open dispute",
+          "reason": "DISPUTE_OPEN",
+          "check": "!def.bondedDispute",
+          "message": "An open buyer dispute blocks the automatic release until the account closes."
+        },
+        {
+          "id": "AL4",
+          "title": "The price is in the account",
+          "reason": "BALANCE_CHANGED",
+          "check": "def.balance >= def.price",
+          "message": "The release needs at least the price in the account. Anything more goes back to the buyer. Nothing is held back from the seller."
+        },
+        {
+          "id": "AL5",
+          "title": "Valid release",
+          "reason": "TX_SHAPE",
+          "check": "tx.matchesBlueprint('close.split')",
+          "message": "The release pays the seller the price less the fee, returns anything extra to the buyer, and closes the account."
+        },
+        {
+          "id": "AL6",
+          "title": "Seller gets the price, the buyer gets any extra",
+          "reason": "PAYOUT_MISMATCH",
+          "check": "def.toSeller + def.toFee == def.price && def.toFee == bps(def.toSeller + def.toFee, params.serviceFeeBps) && def.toBuyer + def.price == def.balance && tx.payouts.hasResidual() == (def.balance > def.price)",
+          "message": "The seller is paid exactly the price, less the fee, with nothing held back. Anything else in the account goes back to the buyer."
+        }
+      ]
+    },
+    "release.confirm": {
+      "enforcement": "ledger",
+      "rules": [
+        {
+          "id": "AC1",
+          "title": "Valid confirmation",
+          "reason": "TX_SHAPE",
+          "check": "tx.matchesBlueprint('close.split')",
+          "message": "The buyer confirming the transfer splits the money and closes the account, in one transaction."
+        },
+        {
+          "id": "AC2",
+          "title": "Seller and fee make the price",
+          "reason": "PAYOUT_MISMATCH",
+          "check": "def.toSeller + def.toFee == def.price",
+          "message": "The seller and the service fee together equal the price. Nothing is held back. Anything extra can go back to the buyer."
+        },
+        {
+          "id": "AC3",
+          "title": "Correct service fee",
+          "reason": "FEE_MISMATCH",
+          "check": "def.toFee == bps(def.toSeller + def.toFee, params.serviceFeeBps)",
+          "message": "The service takes 0.5% of the price the seller receives. Money returned to the buyer carries no fee."
+        },
+        {
+          "id": "AC4",
+          "title": "Pays only buyer, seller and fee",
+          "reason": "BAD_PAYEE",
+          "check": "tx.payouts.destinations().all(d, d in [eng.parties.principal, eng.parties.counterparty, eng.fee.to])",
+          "message": "A confirmation can only pay the buyer, the seller, and the service fee."
+        }
+      ]
+    },
+    "refund.agreed": {
+      "enforcement": "ledger",
+      "rules": [
+        {
+          "id": "AA1",
+          "title": "Valid agreed refund",
+          "reason": "TX_SHAPE",
+          "check": "tx.matchesBlueprint('close.refundAll')",
+          "message": "An agreed cancel sends everything to the buyer and closes the account, in one transaction."
+        },
+        {
+          "id": "AA2",
+          "title": "Full balance to the buyer",
+          "reason": "PAYOUT_MISMATCH",
+          "check": "def.toBuyer == def.balance",
+          "message": "Everything in the account goes back to the buyer, with no fee."
+        }
+      ]
+    }
+  }
+}
