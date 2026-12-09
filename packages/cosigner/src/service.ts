@@ -1332,6 +1332,7 @@ export class CosignerService {
       receivedAt: String((a.receipt.statement.claim as { receivedAt?: string }).receivedAt ?? ''),
       attesterIsParty: parties.has(a.statement.attester.account),
       signerPublicKey: a.statement.proof?.publicKey,
+      type: a.statement.type,
     }]))
     return verifyArbiterTimeout({ ...input, record: st.record, template: st.template, layers: st.layers, ledger, receipted })
   }
