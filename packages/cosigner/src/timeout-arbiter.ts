@@ -106,6 +106,18 @@ export function verifyArbiterTimeout(input: ArbiterTimeoutInput): ArbiterTimeout
   const state = ledger.accounts[account]
   if (!state?.exists) return refuse(1, 'the engagement account is not on the arbiter ledger')
 
+  const proof = template.deliveryProof
+  if (proof?.passField) {
+    const named = new Set(record.attesters?.[proof.attester]?.accounts ?? [])
+    for (const s of statements) {
+      if (s.type !== proof.statementType) continue
+      const v = verifyStatement(s)
+      if (!v.ok || !named.has(s.attester.account) || v.signerAddress !== s.attester.account) continue
+      const claim = s.claim as Record<string, unknown> | undefined
+      if (!claim || claim[proof.passField] !== proof.passValue) return refuse(5, 'VERIFICATION_FAILED')
+    }
+  }
+
   const decision = decide({
     stage: outcome, proposedTx: tx, engagement: record, template, layers, mandate: null,
     statements, ledger, inflight: [], receipted: input.receipted,
@@ -133,7 +145,6 @@ export function verifyArbiterTimeout(input: ArbiterTimeoutInput): ArbiterTimeout
     if ((onLedger && held) || (receiptedDispute(record, ledger, input.presentedDispute, inspect) && held)) return refuse(4, 'DISPUTE_OPEN')
   }
 
-  const proof = template.deliveryProof
   if (!proof) return refuse(5, 'the template declares no deliveryProof')
   const attesters = new Set(record.attesters?.[proof.attester]?.accounts ?? [])
   for (const s of statements) {

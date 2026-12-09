@@ -12,6 +12,7 @@ export { assertDeployTrust, createServer, loadLibrary, loadTrustConfig, reportRu
 export { startLocalCosigner, ensureLocalSeed, type LocalCosigner, type LocalDiscovery } from './local.ts'
 export { HotelFlow, HOTEL_PATHS, DEMO_HOTEL_TIMERS, DEMO_HOTEL_BOOKING, describeStep, hotelOpenSequences, hotelPathNights, hotelTerms, hotelTickets, ledgerClock, receiptOf, type HotelReceipt, type HotelPath, type HotelStepResult, type HotelTicketPlan, type HotelTimerOffsets, type HotelCast, type HotelBooking } from './hotel/flow.ts'
 export { MarketplaceEscrowFlow, marketplaceDisputeReleasePayouts, marketplaceReleasePayouts, type MarketplaceCast, type MarketplaceStepResult } from './marketplace-escrow/flow.ts'
+export { JobEscrowFlow, type JobCast, type JobStepResult } from './job-escrow/flow.ts'
 export * from './store/types.ts'
 export * from './store/memory.ts'
 export * from './store/sqlite.ts'

@@ -42,6 +42,14 @@ Credential params on `pol_marketplace-escrow@1.1.0`: `arbiterCredentialType` `EN
 
 The Testnet script builds an in-memory policy copy whose `version` is `1.1.0-demo` and whose floors are shorter (`library` (`packages/cosigner/demo/marketplace-escrow-testnet.ts:157`)). That copy must never be loaded by a production co-signer. `npm run cosigner` reads `policies/*.json` only.
 
+## job-escrow@1: one deliverable, a named verifier
+
+`job-escrow@1` uses the same weights and quorum as `marketplace-escrow@1` (`weight` (`templates/job-escrow@1.json:10`), `quorum` (`templates/job-escrow@1.json:31`)). `signing` is `"live"` (`signing` (`templates/job-escrow@1.json:132`)). There is no pre-signed default and no Ticket. It is one job or one bounty: no milestones and no change orders. The client is `principal`, the provider is `counterparty`, and the named verifier posts `inspection.certificate/1` (`deliveryProof` (`templates/job-escrow@1.json:104`)). A certificate counts as a pass only when `claim.result` is `pass` (`passValue` (`templates/job-escrow@1.json:109`)). Any other result is a fail (`onFail` (`templates/job-escrow@1.json:110`)).
+
+The arbiter plus either party can move the funds (`enforcement` (`templates/job-escrow@1.json:68`)). Missed deadlines are advisory. The co-signer emits a notice; it does not sign the close. The ledger does not enforce `shipBy` or `inspectBy`. On a missed delivery deadline with no certificate, the timeout refunds the client the whole balance. On a pass with no bonded dispute after `inspectBy`, the timeout pays the provider the price less the fee. A fail blocks both (`verificationFailedAt` (`packages/cosigner/src/service.ts:1390`)). The ruling case opens at the certificate, a ruling can be receipted, and the overdue page still fires. The fail does not refund by itself. The arbiter refuses a release of a failing certificate (`VERIFICATION_FAILED` (`packages/cosigner/src/timeout-arbiter.ts:117`), `VERIFICATION_FAILED` (`policies/job-escrow@1.0.0.json:126`)).
+
+A verifier who colludes with the provider and posts `pass` gets the provider paid. The client's only remedy is a bonded dispute before `inspectBy`. The Testnet script is `npm run demo:job-escrow` (`library` (`packages/cosigner/demo/job-escrow-testnet.ts:145`), `JobEscrowFlow` (`packages/cosigner/src/job-escrow/flow.ts:56`)). Its in-memory copy is demo-only.
+
 ## hotel@2: arbiter and counterparty reach quorum
 
 On `hotel@2`, counterparty weight is 3 (`weight` (`templates/hotel@2.json:7`)) and arbiter weight is 4 (`weight` (`templates/hotel@2.json:8`)). 3 + 4 = 7, and the quorum is 7 (`quorum` (`templates/hotel@2.json:11`)). Arbiter and counterparty (for example the hotel) together meet the ledger quorum. The guest's signature is not required. The co-signer's signature is not required.

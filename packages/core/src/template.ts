@@ -73,11 +73,17 @@ export interface DisputeDef {
  * The statement that proves delivery on a template with shipBy and inspectBy timers (V18): the
  * `record.attesters` slot that posts it, its statement type, and the accreditation Credential that
  * attester holds. marketplace-escrow@1 declares `shipping`, `shipping.shipped/1`, `ENG/ATTESTER/SHIPPING`.
+ * When `passField` is set, a statement counts as a pass only if `claim[passField] === passValue`.
+ * `onFail: "dispute"` makes any other statement block release and open the ruling case.
  */
 export interface DeliveryProof {
   attester: string
   statementType: string
   credentialType: string
+  passField?: string
+  passValue?: string
+  /** Set together with passField and passValue. A non-passing proof opens the ruling case. */
+  onFail?: 'dispute'
 }
 
 export interface Template {
@@ -365,6 +371,12 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
     else if (t.roles[proof.attester]) err('V18', `deliveryProof.attester ${proof.attester} is a role on this template; the delivery attester must not be a party`)
     if (typeof proof.statementType !== 'string' || !STATEMENT_TYPE.test(proof.statementType)) err('V18', `deliveryProof.statementType ${JSON.stringify(proof.statementType ?? null)} does not name a statement type (type/version)`)
     if (typeof proof.credentialType !== 'string' || !/^ENG\/ATTESTER\/[A-Z][A-Z0-9_]*$/.test(proof.credentialType)) err('V18', `deliveryProof.credentialType ${JSON.stringify(proof.credentialType ?? null)} is not an ENG/ATTESTER/<KIND> Credential type`)
+    const graded = proof.passField !== undefined || proof.passValue !== undefined || proof.onFail !== undefined
+    if (graded) {
+      if (typeof proof.passField !== 'string' || !/^[a-z][a-zA-Z0-9]*$/.test(proof.passField)) err('V18', `deliveryProof.passField ${JSON.stringify(proof.passField ?? null)} is not a claim field name`)
+      if (typeof proof.passValue !== 'string' || proof.passValue.length === 0) err('V18', 'deliveryProof.passValue must be a non-empty string')
+      if (proof.onFail !== 'dispute') err('V18', `deliveryProof.onFail ${JSON.stringify(proof.onFail ?? null)} must be "dispute" when a pass value is set`)
+    }
   }
 
   // V15: every arbiter role opts into the service's accreditation gate (the co-signer registers a deal only when
