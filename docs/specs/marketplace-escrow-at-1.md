@@ -2,6 +2,8 @@
 
 Status: **committed v4.1.1**. Option (a) is the signer rule. The policy is `pol_marketplace-escrow@1.1.0`. The template books zero Tickets and stores no pre-signed transactions. Missed deadlines are signed live.
 
+`deliveryProof` is now on the template (`shipping`, `shipping.shipped/1`, `ENG/ATTESTER/SHIPPING`), and the timeout wording says either party can be the first signer. Both change `documentHash` of `templates/marketplace-escrow@1.json`. A durable co-signer that registered a deal against the previous hash quarantines that deal on restart: reads still answer, and decide, tick, and ingest throw `ENGAGEMENT_STALE`. Deals opened after the restart pin the new hash. There is no migration of the old pin.
+
 The notes below were the refactor spec, written against `5f663b2`. P1 and P2 are decided and shipped: Option (a), and policy `1.1.0` (the `1.0.0` file is gone). `path:line` citations in the planning sections refer to that older tree unless a path is given in full.
 
 Files on the box:
