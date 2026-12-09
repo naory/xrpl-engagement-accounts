@@ -25,6 +25,7 @@
     "demo:hotel": "tsx --conditions=source packages/cosigner/demo/hotel-testnet.ts",
     "demo:hotel-dispute": "tsx --conditions=source packages/cosigner/demo/hotel-dispute-testnet.ts",
     "demo:marketplace-escrow": "tsx --conditions=source packages/cosigner/demo/marketplace-escrow-testnet.ts",
+    "demo:job-escrow": "tsx --conditions=source packages/cosigner/demo/job-escrow-testnet.ts",
     "demo:marketplace-escrow-dispute": "tsx --conditions=source packages/cosigner/demo/marketplace-escrow-testnet.ts --clip3",
     "vectors:check": "vitest run packages/policy/test/vectors.test.ts",
     "probe:x402": "tsx --conditions=source packages/cosigner/demo/x402-probe.ts",

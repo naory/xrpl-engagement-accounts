@@ -1,0 +1,133 @@
+{
+  "templateId": "settlement-vault/job-escrow@1",
+  "class": "escrow",
+  "description": "One job or bounty. The client funds the price, a named verifier posts inspection.certificate/1, and the provider is paid the price less the fee when that certificate says pass. A fail blocks automatic release and opens the ruling case; it does not refund by itself. No milestones and no change orders. Every outcome is signed live: no pre-signed transactions and no Tickets. The same 3/3/4/2 weights and quorum 7 as marketplace-escrow@1. The arbiter plus either party can move the funds on a missed deadline or a ruling, and the payout is still checked for the winner. Missed deadlines are advice the co-signer publishes: the ledger does not enforce them. A verifier who colludes with the provider and posts pass gets the provider paid; the client's only remedy is a dispute before inspectBy.",
+  "asset": {
+    "code": "RLUSD"
+  },
+  "roles": {
+    "principal": {
+      "weight": 3,
+      "kind": "principal",
+      "operatedBy": "external"
+    },
+    "counterparty": {
+      "weight": 3,
+      "kind": "counterparty",
+      "operatedBy": "external"
+    },
+    "arbiter": {
+      "weight": 4,
+      "kind": "arbiter",
+      "operatedBy": "external",
+      "accreditation": "service"
+    },
+    "cosigner": {
+      "weight": 2,
+      "kind": "cosigner",
+      "operatedBy": "service"
+    }
+  },
+  "quorum": 7,
+  "outcomes": {
+    "release.confirm": {
+      "description": "The client confirms the work: the provider is paid the price less the fee; anything extra goes back to the client.",
+      "signers": [["principal", "counterparty", "cosigner"]],
+      "blueprint": "close.split",
+      "policyStage": "release.confirm",
+      "enforcement": "ledger"
+    },
+    "refund.agreed": {
+      "description": "Client and provider cancel: everything goes back to the client.",
+      "signers": [["principal", "counterparty", "cosigner"]],
+      "blueprint": "close.refundAll",
+      "policyStage": "refund.agreed",
+      "enforcement": "ledger"
+    },
+    "dispute.refund": {
+      "description": "The arbiter rules for the client and signs with the client: everything, bond included, back to the client. The co-signer is not involved.",
+      "signers": [["arbiter", "principal"]],
+      "blueprint": "close.refundAll",
+      "policyStage": null,
+      "enforcement": "none",
+      "requires": "ruling"
+    },
+    "dispute.release": {
+      "description": "The arbiter rules for the provider and signs with the provider: the price less the fee, plus any dispute bond, to the provider. The co-signer is not involved.",
+      "signers": [["arbiter", "counterparty"]],
+      "blueprint": "close.split",
+      "policyStage": null,
+      "enforcement": "none",
+      "requires": "ruling"
+    },
+    "default.refund": {
+      "description": "No certificate by shipBy. The co-signer emits a signed timeout notice; on request it builds a short-lived proposal that either party signs first, then the arbiter verifies independently, signs and submits: the whole balance (a sweep) goes back to the client. Either party can be the first signer. The arbiter plus one party can move the funds. The ledger does not enforce the deadline; the co-signer's notice is advice.",
+      "signers": [["arbiter", "principal"], ["arbiter", "counterparty"]],
+      "blueprint": "close.refundAll",
+      "policyStage": "default.refund",
+      "enforcement": "advisory",
+      "requires": "timeout"
+    },
+    "default.release": {
+      "description": "A passing certificate, and the client did not dispute by inspectBy. The co-signer emits a signed timeout notice; on request it builds a short-lived proposal that either party signs first, then the arbiter verifies independently, signs and submits: the provider is paid the price less the fee, and anything extra is swept back to the client. Either party can be the first signer. The arbiter plus one party can move the funds. The ledger does not enforce the deadline. A failed certificate does not take this path.",
+      "signers": [["arbiter", "principal"], ["arbiter", "counterparty"]],
+      "blueprint": "close.split",
+      "policyStage": "default.release",
+      "enforcement": "advisory",
+      "requires": "timeout"
+    }
+  },
+  "timers": {
+    "shipBy": {
+      "description": "Delivery deadline, kept under the name shipBy. The named verifier must post inspection.certificate/1 by this time. With no certificate, the co-signer emits a signed timeout notice for default.refund. A certificate, pass or fail, ends this refund.",
+      "from": "open",
+      "durationSecs": 259200,
+      "onExpire": "default.refund"
+    },
+    "inspectBy": {
+      "description": "The client's window to dispute a passing certificate. At expiry, a pass with no open dispute makes the co-signer emit a signed timeout notice for default.release. A fail, or a bonded dispute, blocks that release.",
+      "from": "open",
+      "durationSecs": 864000,
+      "onExpire": "default.release"
+    },
+    "rulingDueBy": {
+      "description": "Arbiter SLA for a dispute or a failed certificate. Expiry raises a RULING_OVERDUE ops alert that repeats until the account is deleted; it moves no money, and a later ruling is still accepted (dispute.lateRuling = accept).",
+      "from": "disputeOpened",
+      "durationSecs": 432000,
+      "onExpire": "escalate"
+    }
+  },
+  "attestationWindows": {
+    "inspection.certificate/1": "shipBy",
+    "party.dispute/1": "inspectBy"
+  },
+  "deliveryProof": {
+    "attester": "verifier",
+    "statementType": "inspection.certificate/1",
+    "credentialType": "ENG/ATTESTER/INSPECTION",
+    "passField": "result",
+    "passValue": "pass",
+    "onFail": "dispute"
+  },
+  "dispute": {
+    "by": ["principal"],
+    "bond": { "base": "amount", "plusParam": "minDisputeBond" },
+    "lateRuling": "accept",
+    "overdueTimer": "rulingDueBy"
+  },
+  "blueprints": {
+    "close.split": {
+      "steps": ["pay.counterparty?", "pay.serviceFee?", "pay.principal?", "trustline.remove", "account.delete"],
+      "closes": true
+    },
+    "close.refundAll": {
+      "steps": ["pay.principal", "trustline.remove", "account.delete"],
+      "closes": true
+    }
+  },
+  "reserveObjects": { "trustlines": 1, "signerList": 1 },
+  "fees": { "serviceFeeBps": 50, "paidBy": "counterparty" },
+  "policyRef": "pol_job-escrow@1.0.0",
+  "baselineRef": "pol_baseline@1.2.0",
+  "signing": "live"
+}

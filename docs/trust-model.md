@@ -16,7 +16,7 @@ The ledger stores Credential objects. It does not read spend caps, mandates, or 
 
 ## Shipped weights
 
-`minimalWinningSets` enumerates the minimal role sets whose weights reach the quorum (`minimalWinningSets` (`packages/core/src/template.ts:150`)). The validator rejects a service-operated weight that reaches quorum on its own (`serviceWeight` (`packages/core/src/template.ts:197`)).
+`minimalWinningSets` enumerates the minimal role sets whose weights reach the quorum (`minimalWinningSets` (`packages/core/src/template.ts:156`)). The validator rejects a service-operated weight that reaches quorum on its own (`serviceWeight` (`packages/core/src/template.ts:203`)).
 
 | Template | Weights | Quorum | Minimal winning sets |
 |---|---|---|---|
@@ -36,19 +36,27 @@ Missed deadlines are advisory (`enforcement` (`templates/marketplace-escrow@1.js
 
 The conduct rule is: the arbiter signs a timeout only after the nine checks in [`docs/specs/marketplace-escrow-at-1.md`](specs/marketplace-escrow-at-1.md). The ledger does not enforce that rule, because arbiter plus one party is not co-signed. The disclosed timing is: from a valid party-signed proposal reaching the arbiter to the signature being submitted, within the 30-ledger window (`maxLedgerWindow` (`policies/marketplace-escrow@1.1.0.json:34`)). An arbiter outage stalls timeouts. Funds wait. They are not moved by the outage.
 
-v1 mandate fields are `claim.payee` and `claim.maximum`. The mandate signer is `parties.principal` (`marketplaceEscrowTermsFindings` (`packages/cosigner/src/service.ts:1675`)). A separate `terms.mandator` is not implemented. See [ROADMAP](../ROADMAP.md).
+v1 mandate fields are `claim.payee` and `claim.maximum`. The mandate signer is `parties.principal` (`marketplaceEscrowTermsFindings` (`packages/cosigner/src/service.ts:1714`)). A separate `terms.mandator` is not implemented. See [ROADMAP](../ROADMAP.md).
 
 Credential params on `pol_marketplace-escrow@1.1.0`: `arbiterCredentialType` `ENG/ARBITER`, `disputeCredentialType` `ENG/DISPUTE`, `arbiterIssuers` the slot `$slot:arbiter.accreditor` (`arbiterCredentialType` (`policies/marketplace-escrow@1.1.0.json:38`), `disputeCredentialType` (`policies/marketplace-escrow@1.1.0.json:39`), `arbiterIssuers` (`policies/marketplace-escrow@1.1.0.json:40`)). An on-ledger dispute blocks release only when the arbiter's own snapshot shows the credential was created at or before `inspectBy` and the balance is at least the price plus `minDisputeBond` (`minDisputeBond` (`policies/marketplace-escrow@1.1.0.json:30`)). `XrplLedgerSource` dates that credential from `PreviousTxnID` (`credentialCreatedAt` (`packages/cosigner/src/snapshot.ts:79`)). The arbiter's node has to be a full-history node or a Clio node covering the deal window. A receipted `party.dispute/1` blocks release only with the same bond on that same ledger.
 
 The Testnet script builds an in-memory policy copy whose `version` is `1.1.0-demo` and whose floors are shorter (`library` (`packages/cosigner/demo/marketplace-escrow-testnet.ts:157`)). That copy must never be loaded by a production co-signer. `npm run cosigner` reads `policies/*.json` only.
 
+## job-escrow@1: one deliverable, a named verifier
+
+`job-escrow@1` uses the same weights and quorum as `marketplace-escrow@1` (`weight` (`templates/job-escrow@1.json:10`), `quorum` (`templates/job-escrow@1.json:31`)). `signing` is `"live"` (`signing` (`templates/job-escrow@1.json:132`)). There is no pre-signed default and no Ticket. It is one job or one bounty: no milestones and no change orders. The client is `principal`, the provider is `counterparty`, and the named verifier posts `inspection.certificate/1` (`deliveryProof` (`templates/job-escrow@1.json:104`)). A certificate counts as a pass only when `claim.result` is `pass` (`passValue` (`templates/job-escrow@1.json:109`)). Any other result is a fail (`onFail` (`templates/job-escrow@1.json:110`)).
+
+The arbiter plus either party can move the funds (`enforcement` (`templates/job-escrow@1.json:68`)). Missed deadlines are advisory. The co-signer emits a notice; it does not sign the close. The ledger does not enforce `shipBy` or `inspectBy`. On a missed delivery deadline with no certificate, the timeout refunds the client the whole balance. On a pass with no bonded dispute after `inspectBy`, the timeout pays the provider the price less the fee. A fail blocks both (`verificationFailedAt` (`packages/cosigner/src/service.ts:1400`)). The ruling case opens at the certificate, a ruling can be receipted, and the overdue page still fires. The fail does not refund by itself. The arbiter refuses a release of a failing certificate (`VERIFICATION_FAILED` (`packages/cosigner/src/timeout-arbiter.ts:128`), `VERIFICATION_FAILED` (`policies/job-escrow@1.0.0.json:126`)).
+
+A verifier who colludes with the provider and posts `pass` gets the provider paid. The client's only remedy is a bonded dispute before `inspectBy`. The Testnet script is `npm run demo:job-escrow` (`library` (`packages/cosigner/demo/job-escrow-testnet.ts:145`), `JobEscrowFlow` (`packages/cosigner/src/job-escrow/flow.ts:56`)). Its in-memory copy is demo-only.
+
 ## hotel@2: arbiter and counterparty reach quorum
 
 On `hotel@2`, counterparty weight is 3 (`weight` (`templates/hotel@2.json:7`)) and arbiter weight is 4 (`weight` (`templates/hotel@2.json:8`)). 3 + 4 = 7, and the quorum is 7 (`quorum` (`templates/hotel@2.json:12`)). Arbiter and counterparty (for example the hotel) together meet the ledger quorum. The guest's signature is not required. The co-signer's signature is not required.
 
-`settle.ruling` is signed by arbiter plus principal, or by arbiter plus counterparty. Its `enforcement` is `"none"` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` does not sign an outcome whose enforcement is `none` (`signsStage` (`packages/cosigner/src/service.ts:1092`)). `settle.ruling` is not co-signed. Arbiter plus one party is the intended ruling path, so the real risk is an arbiter who isn't neutral, not the weights themselves.
+`settle.ruling` is signed by arbiter plus principal, or by arbiter plus counterparty. Its `enforcement` is `"none"` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` does not sign an outcome whose enforcement is `none` (`signsStage` (`packages/cosigner/src/service.ts:1100`)). `settle.ruling` is not co-signed. Arbiter plus one party is the intended ruling path, so the real risk is an arbiter who isn't neutral, not the weights themselves.
 
-The template check records a V10 disclosure for every escrow winning set that excludes the principal: `{counterparty, arbiter}` can move funds without the principal (`V10` (`packages/core/src/template.ts:278`)).
+The template check records a V10 disclosure for every escrow winning set that excludes the principal: `{counterparty, arbiter}` can move funds without the principal (`V10` (`packages/core/src/template.ts:284`)).
 
 `hotel@1` is the same shape with smaller numbers: counterparty 2 plus arbiter 3 equals quorum 5 (`weight` (`templates/hotel@1.json:7`), `weight` (`templates/hotel@1.json:8`), `quorum` (`templates/hotel@1.json:12`)), and `settle.ruling` is also `enforcement` `"none"` (`enforcement` (`templates/hotel@1.json:15`)).
 
@@ -56,7 +64,7 @@ A longer neutrality design (several outside accreditors, a trust-list file) is n
 
 ## What the policy co-signer enforces
 
-`signsStage` signs a stage only when a template outcome maps to it, a signer set includes the co-signer, and enforcement is not `advisory` or `none` (`signsStage` (`packages/cosigner/src/service.ts:1092`)). Other stages can still get a decision record. They do not get a signature.
+`signsStage` signs a stage only when a template outcome maps to it, a signer set includes the co-signer, and enforcement is not `advisory` or `none` (`signsStage` (`packages/cosigner/src/service.ts:1100`)). Other stages can still get a decision record. They do not get a signature.
 
 On the owner wallets, owner weight 2 equals quorum 2 (`quorum` (`templates/procurement@1.json:11`)). `owner.close` is `enforcement` `advisory` (`enforcement` (`templates/procurement@1.json:14`), `enforcement` (`templates/shopping@1.json:14`)). The owner can sweep and delete the account without the co-signer. Caps below apply to agent spends, which need the co-signer to reach quorum (`enforcement` (`templates/procurement@1.json:13`)).
 
@@ -88,7 +96,7 @@ The accreditor is the classic address in `ENG_ARBITER_ACCREDITOR`. The co-signer
 
 Hotel policies put that one slot in `arbiterIssuers`, with `arbiterCredentialType` `ENG/ARBITER` (`arbiterCredentialType` (`policies/hotel@2.0.0.json:33`), `arbiterIssuers` (`policies/hotel@2.0.0.json:35`)). The demo accreditor submits `CredentialCreate`, and the arbiter submits `CredentialAccept` (`CredentialCreate` (`packages/cosigner/src/hotel/flow.ts:222`), `CredentialAccept` (`packages/cosigner/src/hotel/flow.ts:226`)). The co-signer does not issue the credential.
 
-`registerLocked` runs `neutralityFindings` for roles whose template says `accreditation` `"service"` (`neutralityFindings` (`packages/cosigner/src/service.ts:1583`), `accreditation` (`templates/hotel@2.json:9`)). The arbiter account must hold an accepted, unexpired credential of that type from a resolved issuer (`hasCredential` (`packages/policy/src/facts.ts:323`)). It must not be another party (`ARBITER_IS_PARTY` (`packages/cosigner/src/service.ts:1594`)). If the mandate lists `allowedArbiters`, the account must be in that list (`allowedArbiters` (`packages/cosigner/src/service.ts:1595`)). Otherwise `register` throws `NOT_NEUTRAL` and stores nothing (`NOT_NEUTRAL` (`packages/cosigner/src/service.ts:398`)).
+`registerLocked` runs `neutralityFindings` for roles whose template says `accreditation` `"service"` (`neutralityFindings` (`packages/cosigner/src/service.ts:1622`), `accreditation` (`templates/hotel@2.json:9`)). The arbiter account must hold an accepted, unexpired credential of that type from a resolved issuer (`hasCredential` (`packages/policy/src/facts.ts:323`)). It must not be another party (`ARBITER_IS_PARTY` (`packages/cosigner/src/service.ts:1633`)). If the mandate lists `allowedArbiters`, the account must be in that list (`allowedArbiters` (`packages/cosigner/src/service.ts:1634`)). Otherwise `register` throws `NOT_NEUTRAL` and stores nothing (`NOT_NEUTRAL` (`packages/cosigner/src/service.ts:398`)).
 
 `HotelFlow.open` calls `register` before it submits the open Batch. An unaccredited arbiter gets no SignerList and no room payment (`NOT_NEUTRAL` (`packages/cosigner/src/hotel/flow.ts:244`)).
 
@@ -104,9 +112,9 @@ It does not take an arbiter off a SignerList that is already installed. Arbiter 
 
 ## Arbiter neutrality: limits
 
-Arbiter neutrality is checked only at registration. `registerLocked` runs `neutralityFindings` and throws `NOT_NEUTRAL` before it stores the engagement (`registerLocked` (`packages/cosigner/src/service.ts:351`), `neutralityFindings` (`packages/cosigner/src/service.ts:1583`), `NOT_NEUTRAL` (`packages/cosigner/src/service.ts:398`)). `decide` does not run `neutralityFindings` (`decide` (`packages/cosigner/src/service.ts:460`)).
+Arbiter neutrality is checked only at registration. `registerLocked` runs `neutralityFindings` and throws `NOT_NEUTRAL` before it stores the engagement (`registerLocked` (`packages/cosigner/src/service.ts:351`), `neutralityFindings` (`packages/cosigner/src/service.ts:1622`), `NOT_NEUTRAL` (`packages/cosigner/src/service.ts:398`)). `decide` does not run `neutralityFindings` (`decide` (`packages/cosigner/src/service.ts:460`)).
 
-An arbiter revoked later stays on the signer list. `buildOpenBatch` installs that list once (`SignerListSet` (`packages/ledger/src/xrpl-io.ts:60`)). Nothing after open removes the arbiter entry, and this repository does not submit `CredentialDelete`. Arbiter plus one party can still sign: on `hotel@2`, the arbiter's weight is 4 and each party's weight is 3, and 4 + 3 meets quorum 7 (`weight` (`templates/hotel@2.json:9`), `weight` (`templates/hotel@2.json:7`), `quorum` (`templates/hotel@2.json:12`)), and `settle.ruling` is not co-signed (`signsStage` (`packages/cosigner/src/service.ts:1092`)).
+An arbiter revoked later stays on the signer list. `buildOpenBatch` installs that list once (`SignerListSet` (`packages/ledger/src/xrpl-io.ts:60`)). Nothing after open removes the arbiter entry, and this repository does not submit `CredentialDelete`. Arbiter plus one party can still sign: on `hotel@2`, the arbiter's weight is 4 and each party's weight is 3, and 4 + 3 meets quorum 7 (`weight` (`templates/hotel@2.json:9`), `weight` (`templates/hotel@2.json:7`), `quorum` (`templates/hotel@2.json:12`)), and `settle.ruling` is not co-signed (`signsStage` (`packages/cosigner/src/service.ts:1100`)).
 
 ## Not in this tree
 

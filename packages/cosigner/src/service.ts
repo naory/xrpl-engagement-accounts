@@ -737,10 +737,18 @@ export class CosignerService {
     const { parties, timers } = st.record
     const posted = [...st.attestations.values()].map((a) => a.statement)
     const d = posted.find((p) => p.type === 'party.dispute/1' && p.attester.account === parties.principal)
+    if (st.template.dispute) {
+      // The case opens at the principal dispute, or at a non-passing delivery proof (deliveryProof.onFail).
+      const times: number[] = []
+      if (d) {
+        const issued = Date.parse(d.issuedAt)
+        if (!Number.isNaN(issued)) times.push(issued)
+      }
+      const failedAt = this.verificationFailedAt(st)
+      if (failedAt != null) times.push(failedAt)
+      return times.length ? { kind: 'dispute', at: Math.min(...times) } : undefined
+    }
     if (d) {
-      // A template-declared dispute opens at the dispute's issuedAt. No hotel anchor.
-      // This lookup only sees a principal dispute: dispute.by is principal on marketplace-escrow@1.
-      if (st.template.dispute) return { kind: 'dispute', at: Date.parse(d.issuedAt) }
       const anchor = Date.parse(((d.claim as { phase?: unknown }).phase === 'settlement' ? timers?.deliveryBy : timers?.checkIn) ?? '')
       const issued = Date.parse(d.issuedAt)
       return { kind: 'dispute', at: Number.isNaN(anchor) ? issued : Math.max(issued, anchor) }
@@ -1190,6 +1198,7 @@ export class CosignerService {
     const due = this.timeoutDue(st, ledger)
     if (!due) return null
     const facts = this.timeoutFacts(st, ledger)
+    const noticeFacts = { shipped: facts.shipped, disputeOpen: facts.disputeOpen, balance: facts.balance }
     const fingerprint = `${due.outcome}|${facts.shipped}|${facts.disputeOpen}|${facts.balance}`
     const closeMs = Date.parse(ledger.closeTime)
     const repeatMs = overdueRepeatMs(effectiveParam(st.layers, 'timeoutRepeat'))
@@ -1200,7 +1209,7 @@ export class CosignerService {
       if (closeMs < retryAt) return null
     } else if (same && !Number.isNaN(prev) && closeMs < prev + repeatMs) return null
     // A repeat keeps the signed statement, including claim.ledger. Rewriting notice.ledger alone would disagree with that signature.
-    const notice = same && st.timeoutNotice ? st.timeoutNotice : await this.signTimeoutNotice(st, due, facts, ledger, fingerprint)
+    const notice = same && st.timeoutNotice ? st.timeoutNotice : await this.signTimeoutNotice(st, due, noticeFacts, ledger, fingerprint)
     await this.store.transaction(async (tx) => {
       await tx.setMeta(timeoutNoticeKey(engagementId), JSON.stringify(notice))
       await tx.setMeta(timeoutFingerprintKey(engagementId), fingerprint)
@@ -1226,7 +1235,13 @@ export class CosignerService {
     if (st.template.signing !== 'live') throw new Error('NOT_LIVE: this template is not signed live')
     const ledger = await this.timeoutLedger(st)
     const due = this.timeoutDue(st, ledger)
-    if (!due || due.outcome !== outcome) return { decision: 'REFUSE', failing: ['NOT_DUE'] }
+    if (!due || due.outcome !== outcome) {
+      // A failed proof is not "not due": both automatic paths wait on the arbiter.
+      if (this.deliveryGrade(st).failed && st.template.deliveryProof?.onFail === 'dispute') {
+        return { decision: 'REFUSE', failing: ['AWAITING_RULING'] }
+      }
+      return { decision: 'REFUSE', failing: ['NOT_DUE'] }
+    }
     const txJson = this.timeoutTx(st, ledger, outcome)
     const txBlob = xrpl.encode(txJson as never)
     const proposedTxHash = documentHash(unsigned(xrpl.decode(txBlob) as Json))
@@ -1319,6 +1334,7 @@ export class CosignerService {
       receivedAt: String((a.receipt.statement.claim as { receivedAt?: string }).receivedAt ?? ''),
       attesterIsParty: parties.has(a.statement.attester.account),
       signerPublicKey: a.statement.proof?.publicKey,
+      type: a.statement.type,
     }]))
     return verifyArbiterTimeout({ ...input, record: st.record, template: st.template, layers: st.layers, ledger, receipted })
   }
@@ -1344,29 +1360,52 @@ export class CosignerService {
     const closeMs = Date.parse(ledger.closeTime)
     const ship = Date.parse(st.record.timers?.shipBy ?? '')
     const inspect = Date.parse(st.record.timers?.inspectBy ?? '')
-    if (!facts.shipped && !Number.isNaN(ship) && closeMs > ship) return { outcome: 'default.refund', timer: 'shipBy' }
+    if (!facts.shipped && !facts.failed && !Number.isNaN(ship) && closeMs > ship) return { outcome: 'default.refund', timer: 'shipBy' }
     if (facts.shipped && !facts.disputeOpen && !Number.isNaN(inspect) && closeMs > inspect) return { outcome: 'default.release', timer: 'inspectBy' }
     return null
   }
 
-  private timeoutFacts(st: EngagementState, ledger: LedgerSnapshot): { shipped: boolean; disputeOpen: boolean; balance: string } {
-    const proof = st.template.deliveryProof
-    const attesters = new Set(proof ? st.record.attesters?.[proof.attester]?.accounts ?? [] : [])
-    const shipped = [...st.attestations.values()].some((a) => a.statement.type === proof?.statementType && attesters.has(a.statement.attester.account))
+  private timeoutFacts(st: EngagementState, ledger: LedgerSnapshot): { shipped: boolean; failed: boolean; disputeOpen: boolean; balance: string } {
+    const graded = this.deliveryGrade(st)
+    const shipped = graded.passed
+    const failed = graded.failed
     const code = st.record.asset ?? st.record.amount?.asset ?? ''
     const balance = ledger.balances[st.record.account]?.[code] ?? '0'
     const dispute = [...st.attestations.values()].some((a) => a.statement.type === 'party.dispute/1' && a.statement.attester.account === st.record.parties.principal)
     const asset = this.assetsOf(st.layers, st.record)[code]
-    let disputeOpen = false
+    let disputeOpen = failed && st.template.deliveryProof?.onFail === 'dispute'
     if (dispute && asset && typeof st.record.amount?.value === 'string') {
       try {
         const bond = effectiveParam(st.layers, 'minDisputeBond')
         let need = parseAmount(st.record.amount.value, asset)
         if (typeof bond === 'string') need = need.add(parseAmount(bond, asset))
-        disputeOpen = parseAmount(balance, asset).cmp(need) >= 0
-      } catch { disputeOpen = false }
+        if (parseAmount(balance, asset).cmp(need) >= 0) disputeOpen = true
+      } catch { /* a failed proof keeps the case open */ }
     }
-    return { shipped, disputeOpen, balance }
+    return { shipped, failed, disputeOpen, balance }
+  }
+
+  /** Passing and failing delivery proofs from the named attester. No passField means every proof passes. */
+  private deliveryGrade(st: EngagementState): { passed: boolean; failed: boolean } {
+    const proof = st.template.deliveryProof
+    if (!proof) return { passed: false, failed: false }
+    const accounts = new Set(st.record.attesters?.[proof.attester]?.accounts ?? [])
+    const posted = [...st.attestations.values()].map((a) => a.statement).filter((s) => s.type === proof.statementType && accounts.has(s.attester.account))
+    const failed = posted.some((s) => !deliveryClaimPasses(proof, s.claim))
+    const passed = posted.some((s) => deliveryClaimPasses(proof, s.claim)) && !failed
+    return { passed, failed }
+  }
+
+  /** issuedAt of a non-passing proof, when that proof opens the ruling case. */
+  private verificationFailedAt(st: EngagementState): number | null {
+    const proof = st.template.deliveryProof
+    if (!proof?.passField || proof.onFail !== 'dispute') return null
+    const accounts = new Set(st.record.attesters?.[proof.attester]?.accounts ?? [])
+    const times = [...st.attestations.values()].map((a) => a.statement)
+      .filter((s) => s.type === proof.statementType && accounts.has(s.attester.account) && !deliveryClaimPasses(proof, s.claim))
+      .map((s) => Date.parse(s.issuedAt))
+      .filter((n) => !Number.isNaN(n))
+    return times.length ? Math.min(...times) : null
   }
 
   private timeoutTx(st: EngagementState, ledger: LedgerSnapshot, outcome: 'default.refund' | 'default.release'): Json {
@@ -1720,6 +1759,13 @@ function marketplaceEscrowTermsFindings(record: EngagementRecord, mandate: State
  * If the template's `deliveryProof.credentialType` Credential (marketplace-escrow@1: ENG/ATTESTER/SHIPPING)
  * is present for a named delivery attester, its expiry must be ≥ inspectBy.
  */
+/** A proof with no passField passes. Otherwise claim[passField] must equal passValue. */
+function deliveryClaimPasses(proof: DeliveryProof, claim: unknown): boolean {
+  if (!proof.passField) return true
+  if (!claim || typeof claim !== 'object') return false
+  return (claim as Record<string, unknown>)[proof.passField] === proof.passValue
+}
+
 function deliveryCredentialFinding(record: EngagementRecord, template: Template, ledger: LedgerSnapshot): string | undefined {
   const proof = template.deliveryProof
   if (!template.timers?.shipBy || !template.timers?.inspectBy || !proof) return undefined

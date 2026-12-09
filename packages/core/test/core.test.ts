@@ -282,6 +282,21 @@ describe('template validator', () => {
 
     expect(v18(marketplace())).toEqual([])
   })
+  it('V18: a graded proof sets passField, passValue and onFail together', () => {
+    const v18 = (t: Template) => validateTemplate(t).errors.filter((e) => e.id === 'V18').map((e) => e.message)
+    const graded = marketplace()
+    graded.deliveryProof = { ...graded.deliveryProof!, passField: 'result', passValue: 'pass', onFail: 'dispute' }
+    expect(v18(graded)).toEqual([])
+    const half = marketplace()
+    half.deliveryProof = { ...half.deliveryProof!, passField: 'result' }
+    expect(v18(half).length).toBeGreaterThan(0)
+    const job = load('job-escrow@1.json')
+    expect(validateTemplate(job).errors).toEqual([])
+    expect(job.deliveryProof?.onFail).toBe('dispute')
+    const noCase = structuredClone(job)
+    delete noCase.dispute
+    expect(v18(noCase)).toEqual(['deliveryProof.onFail "dispute" needs a dispute block, so a failed proof has a ruling case'])
+  })
   it('V18: the delivery proof statement is windowed to shipBy', () => {
     const v18 = (t: Template) => validateTemplate(t).errors.filter((e) => e.id === 'V18').map((e) => e.message)
     const need = 'deliveryProof.statementType shipping.shipped/1: every attestationWindows entry for that type must target shipBy, and there must be at least one'

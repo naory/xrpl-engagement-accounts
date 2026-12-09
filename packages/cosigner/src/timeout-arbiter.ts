@@ -27,8 +27,11 @@ export interface ArbiterTimeoutInput {
   presentedDispute?: PresentedReceipt | null
   /** The party that already signed. Either party is allowed; the payout is still checked for the winner. */
   partyAccount: string
-  /** Receipt anchors so a shipment receipted inside its window still counts later. */
-  receipted?: ReadonlyMap<string, { receivedAt: string; attesterIsParty: boolean; signerPublicKey?: string }>
+  /**
+   * Receipt anchors so a shipment receipted inside its window still counts later.
+   * `type` lets the arbiter refuse a presented set that leaves out a receipted delivery proof.
+   */
+  receipted?: ReadonlyMap<string, { receivedAt: string; attesterIsParty: boolean; signerPublicKey?: string; type?: string }>
 }
 
 export type ArbiterTimeoutResult = { ok: true } | { ok: false; check: number; reason: string }
@@ -106,6 +109,26 @@ export function verifyArbiterTimeout(input: ArbiterTimeoutInput): ArbiterTimeout
   const state = ledger.accounts[account]
   if (!state?.exists) return refuse(1, 'the engagement account is not on the arbiter ledger')
 
+  const proof = template.deliveryProof
+  // A party presents the statements. Leaving out a receipted delivery proof (a fail, to get the
+  // refund; a pass, to block the release) would change the outcome, so every receipted one must be here.
+  if (proof && input.receipted) {
+    const presented = new Set(statements.map((s) => s.id))
+    for (const [id, anchor] of input.receipted) {
+      if (anchor.type === proof.statementType && !presented.has(id)) return refuse(5, 'DELIVERY_PROOF_WITHHELD')
+    }
+  }
+  if (proof?.passField) {
+    const named = new Set(record.attesters?.[proof.attester]?.accounts ?? [])
+    for (const s of statements) {
+      if (s.type !== proof.statementType) continue
+      const v = verifyStatement(s)
+      if (!v.ok || !named.has(s.attester.account) || v.signerAddress !== s.attester.account) continue
+      const claim = s.claim as Record<string, unknown> | undefined
+      if (!claim || claim[proof.passField] !== proof.passValue) return refuse(5, 'VERIFICATION_FAILED')
+    }
+  }
+
   const decision = decide({
     stage: outcome, proposedTx: tx, engagement: record, template, layers, mandate: null,
     statements, ledger, inflight: [], receipted: input.receipted,
@@ -133,7 +156,6 @@ export function verifyArbiterTimeout(input: ArbiterTimeoutInput): ArbiterTimeout
     if ((onLedger && held) || (receiptedDispute(record, ledger, input.presentedDispute, inspect) && held)) return refuse(4, 'DISPUTE_OPEN')
   }
 
-  const proof = template.deliveryProof
   if (!proof) return refuse(5, 'the template declares no deliveryProof')
   const attesters = new Set(record.attesters?.[proof.attester]?.accounts ?? [])
   for (const s of statements) {
