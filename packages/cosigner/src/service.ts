@@ -129,7 +129,8 @@ export interface RulingOverdue {
 
 /**
  * An engagement restored with a pinned policy layer or template no longer in the library (design §2a.1): it still
- * answers reads, but decide / tick / ingest / storePresigned fail closed with ENGAGEMENT_STALE.
+ * answers reads. decide, tick, ingest, storePresigned, proposeTimeout, verifyTimeout and
+ * submitTimeoutSignature throw ENGAGEMENT_STALE. timeouts() and overdue() return null.
  */
 interface StaleEngagement {
   record: EngagementRecord

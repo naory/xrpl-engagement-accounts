@@ -297,6 +297,21 @@ describe('template validator', () => {
     delete noCase.dispute
     expect(v18(noCase)).toEqual(['deliveryProof.onFail "dispute" needs a dispute block, so a failed proof has a ruling case'])
   })
+  it('V18: the delivery proof statement is windowed to shipBy', () => {
+    const v18 = (t: Template) => validateTemplate(t).errors.filter((e) => e.id === 'V18').map((e) => e.message)
+    const need = 'deliveryProof.statementType shipping.shipped/1 needs an attestationWindows entry aimed at shipBy, or a proof posted after shipBy could cancel a refund that is already due'
+    const gone = marketplace()
+    delete gone.attestationWindows!['shipping.shipped/1']
+    expect(v18(gone)).toEqual([need])
+    const later = marketplace()
+    later.attestationWindows!['shipping.shipped/1'] = 'inspectBy'
+    expect(v18(later)).toEqual([need])
+    const phased = marketplace()
+    delete phased.attestationWindows!['shipping.shipped/1']
+    phased.attestationWindows!['shipping.shipped/1#recorded'] = 'shipBy'
+    expect(v18(phased)).toEqual([])
+    expect(v18(marketplace())).toEqual([])
+  })
 
   // Option (a) live marketplace, inlined. Every outcome is signed when it runs; no Tickets.
   const liveMarketplace = (): Template => structuredClone({
