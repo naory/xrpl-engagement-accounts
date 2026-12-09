@@ -378,10 +378,13 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
       if (proof.onFail !== 'dispute') err('V18', `deliveryProof.onFail ${JSON.stringify(proof.onFail ?? null)} must be "dispute" when a pass value is set`)
     }
     if (proof.onFail === 'dispute' && !t.dispute) err('V18', 'deliveryProof.onFail "dispute" needs a dispute block, so a failed proof has a ruling case')
-    // Without a shipBy window the proof can be receipted after the refund is due and cancel it.
+    // Ingest prefers a type#phase key over the bare type. Every matching entry has to close at
+    // shipBy, or a late phase can be receipted after the refund is due and cancel it.
     if (shipDeal && typeof proof.statementType === 'string' && STATEMENT_TYPE.test(proof.statementType)) {
-      const aimedAtShip = Object.entries(t.attestationWindows ?? {}).some(([key, timer]) => key.split('#')[0] === proof.statementType && timer === 'shipBy')
-      if (!aimedAtShip) err('V18', `deliveryProof.statementType ${proof.statementType} needs an attestationWindows entry aimed at shipBy, or a proof posted after shipBy could cancel a refund that is already due`)
+      const matches = Object.entries(t.attestationWindows ?? {}).filter(([key]) => key.split('#')[0] === proof.statementType)
+      if (matches.length === 0 || matches.some(([, timer]) => timer !== 'shipBy')) {
+        err('V18', `deliveryProof.statementType ${proof.statementType}: every attestationWindows entry for that type must target shipBy, and there must be at least one`)
+      }
     }
   }
 
