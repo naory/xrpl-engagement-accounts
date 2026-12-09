@@ -50,6 +50,12 @@ The arbiter plus either party can move the funds (`enforcement` (`templates/job-
 
 A verifier who colludes with the provider and posts `pass` gets the provider paid. The client's only remedy is a bonded dispute before `inspectBy`. The Testnet script is `npm run demo:job-escrow` (`library` (`packages/cosigner/demo/job-escrow-testnet.ts:145`), `JobEscrowFlow` (`packages/cosigner/src/job-escrow/flow.ts:56`)). Its in-memory copy is demo-only.
 
+## asset-transfer@1: a registry records the transfer
+
+`asset-transfer@1` uses the same weights and quorum (`weight` (`templates/asset-transfer@1.json:7`), `quorum` (`templates/asset-transfer@1.json:12`)). `signing` is `"live"` (`signing` (`templates/asset-transfer@1.json:110`)). There is no pre-signed default, no Ticket, and no holdback. The named registry posts `registry.transfer/1` (`deliveryProof` (`templates/asset-transfer@1.json:85`)). The seller cannot post that statement.
+
+The arbiter plus either party can move the funds (`enforcement` (`templates/asset-transfer@1.json:49`)). Missed deadlines are advisory. The ledger does not enforce `shipBy` or `inspectBy`. With no transfer recorded by the deadline, the timeout refunds the buyer the whole balance. After `inspectBy`, a recorded transfer with no bonded dispute pays the seller the price less the fee and sweeps any surplus to the buyer. Nothing is held back from the seller. The Testnet script is `npm run demo:asset-transfer` (`library` (`packages/cosigner/demo/asset-transfer-testnet.ts:145`), `AssetTransferFlow` (`packages/cosigner/src/asset-transfer/flow.ts:56`)).
+
 ## hotel@2: arbiter and counterparty reach quorum
 
 On `hotel@2`, counterparty weight is 3 (`weight` (`templates/hotel@2.json:7`)) and arbiter weight is 4 (`weight` (`templates/hotel@2.json:8`)). 3 + 4 = 7, and the quorum is 7 (`quorum` (`templates/hotel@2.json:12`)). Arbiter and counterparty (for example the hotel) together meet the ledger quorum. The guest's signature is not required. The co-signer's signature is not required.

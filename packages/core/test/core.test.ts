@@ -296,6 +296,11 @@ describe('template validator', () => {
     const noCase = structuredClone(job)
     delete noCase.dispute
     expect(v18(noCase)).toEqual(['deliveryProof.onFail "dispute" needs a dispute block, so a failed proof has a ruling case'])
+    const asset = load('asset-transfer@1.json')
+    const checked = validateTemplate(asset)
+    expect(checked.errors).toEqual([])
+    expect(checked.ticketsNeeded).toBe(0)
+    expect(asset.deliveryProof).toEqual({ attester: 'registry', statementType: 'registry.transfer/1', credentialType: 'ENG/ATTESTER/REGISTRY' })
   })
   it('V18: the delivery proof statement is windowed to shipBy', () => {
     const v18 = (t: Template) => validateTemplate(t).errors.filter((e) => e.id === 'V18').map((e) => e.message)
