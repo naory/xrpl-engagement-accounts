@@ -105,6 +105,11 @@ const releaseExact = () => closeBatch(
   { account: eng.address, memos: [memo('eng/basis', 'default.release')] },
 )
 
+const refundAll = () => closeBatch(
+  [{ to: W.dana.address, value: '0', partial: true }],
+  { account: eng.address, memos: [memo('eng/basis', 'default.refund')] },
+)
+
 describe('job-escrow@1 co-signer', () => {
   it('requires the named verifier and ignores a different Credential type', async () => {
     const source = new FixtureLedgerSource(snap(OPEN))
@@ -177,6 +182,13 @@ describe('job-escrow@1 co-signer', () => {
       statements: svc.statements(ENG), partyAccount: W.dana.address,
     })
     expect(refundVerdict).toEqual({ ok: false, check: 5, reason: 'VERIFICATION_FAILED' })
+    // The client leaves the receipted fail out of what it shows the arbiter: still no automatic refund.
+    source.snap.accounts[eng.address].sequence = 30
+    const withheld = await svc.verifyTimeout(ENG, {
+      outcome: 'default.refund', tx: refundAll(), builtAtLedger: LEDGER_INDEX,
+      statements: svc.statements(ENG).filter((s) => s.type !== 'inspection.certificate/1'), partyAccount: W.dana.address,
+    })
+    expect(withheld).toEqual({ ok: false, check: 5, reason: 'DELIVERY_PROOF_WITHHELD' })
     const page = await svc.overdue(ENG)
     expect(page?.alert).toBe('RULING_OVERDUE')
 

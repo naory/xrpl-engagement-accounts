@@ -400,6 +400,37 @@ describe('shipment rules follow the shipping window, and the bond reads plusPara
     expect(open.statements(ENG)).toHaveLength(2)
   })
 
+  it('runs TOO_EARLY and ALREADY_SHIPPED when the only window is phased', async () => {
+    const phased = structuredClone(template)
+    delete phased.attestationWindows!['shipping.shipped/1']
+    phased.attestationWindows!['shipping.shipped/1#recorded'] = 'shipBy'
+    const early = new CosignerService({
+      signer: localSigner(W.cosigner), source: new FixtureLedgerSource(snap({ closeTime: '2026-10-31T23:00:00Z' })),
+      templates: [phased], policies: [baseline12, policy],
+    })
+    await early.register(record(), mandate())
+    await expect(early.ingest(ENG, signed(carrier, 'shipping.shipped/1', '2026-10-31T22:59:00Z', 'me-phase-early', { phase: 'recorded' }))).rejects.toThrow(/TOO_EARLY/)
+
+    const shipped = new CosignerService({
+      signer: localSigner(W.cosigner), source: new FixtureLedgerSource(snap({ closeTime: '2026-11-02T12:00:00Z' })),
+      templates: [phased], policies: [baseline12, policy],
+    })
+    await shipped.register(record(), mandate())
+    await shipped.ingest(ENG, signed(carrier, 'shipping.shipped/1', '2026-11-02T11:59:00Z', 'me-phase-1', { phase: 'recorded' }))
+    await expect(shipped.ingest(ENG, signed(carrier, 'shipping.shipped/1', '2026-11-02T11:59:30Z', 'me-phase-2', { phase: 'recorded' }))).rejects.toThrow(/ALREADY_SHIPPED/)
+  })
+
+  it('refuses to register a deliveryProof type that a party can sign', async () => {
+    const partySigned = structuredClone(template)
+    partySigned.deliveryProof = { ...partySigned.deliveryProof!, statementType: 'production.started/1' }
+    partySigned.attestationWindows = { ...partySigned.attestationWindows, 'production.started/1': 'shipBy' }
+    const svc = new CosignerService({
+      signer: localSigner(W.cosigner), source: new FixtureLedgerSource(snap({ closeTime: OPEN })),
+      templates: [partySigned], policies: [baseline12, policy],
+    })
+    await expect(svc.register(record(), mandate())).rejects.toThrow(/INVALID_TERMS: deliveryProof.statementType production.started\/1/)
+  })
+
   it('bonds amount plus dispute.bond.plusParam, and refuses when that param is missing', async () => {
     const renamed = structuredClone(template)
     renamed.dispute!.bond.plusParam = 'escrowBond'
