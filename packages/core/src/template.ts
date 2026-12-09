@@ -365,6 +365,11 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
     else if (t.roles[proof.attester]) err('V18', `deliveryProof.attester ${proof.attester} is a role on this template; the delivery attester must not be a party`)
     if (typeof proof.statementType !== 'string' || !STATEMENT_TYPE.test(proof.statementType)) err('V18', `deliveryProof.statementType ${JSON.stringify(proof.statementType ?? null)} does not name a statement type (type/version)`)
     if (typeof proof.credentialType !== 'string' || !/^ENG\/ATTESTER\/[A-Z][A-Z0-9_]*$/.test(proof.credentialType)) err('V18', `deliveryProof.credentialType ${JSON.stringify(proof.credentialType ?? null)} is not an ENG/ATTESTER/<KIND> Credential type`)
+    // Without a shipBy window the proof can be receipted after the refund is due and cancel it.
+    if (shipDeal && typeof proof.statementType === 'string' && STATEMENT_TYPE.test(proof.statementType)) {
+      const aimedAtShip = Object.entries(t.attestationWindows ?? {}).some(([key, timer]) => key.split('#')[0] === proof.statementType && timer === 'shipBy')
+      if (!aimedAtShip) err('V18', `deliveryProof.statementType ${proof.statementType} needs an attestationWindows entry aimed at shipBy, or a proof posted after shipBy could cancel a refund that is already due`)
+    }
   }
 
   // V15: every arbiter role opts into the service's accreditation gate (the co-signer registers a deal only when
