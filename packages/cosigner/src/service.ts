@@ -609,7 +609,9 @@ export class CosignerService {
       if (firstConfirmation) throw new Error('ALREADY_CONFIRMED: the booking already has a receipted confirmation')
     }
     const proof = st.template.deliveryProof
-    if (proof && st.template.attestationWindows?.[proof.statementType] && s.type === proof.statementType) this.checkDeliverySequence(st, proof, ledger)
+    // Any window for the proof type gates it, phased (`type#phase`) or bare: the same match V18 uses.
+    const proofWindowed = proof != null && Object.keys(st.template.attestationWindows ?? {}).some((k) => k.split('#')[0] === proof.statementType)
+    if (proof && proofWindowed && s.type === proof.statementType) this.checkDeliverySequence(st, proof, ledger)
     if (s.type === 'party.dispute/1' && st.template.dispute) {
       this.checkDeclaredDispute(st, s, assets, ledger)
     } else if (s.type === 'party.dispute/1') {
@@ -1684,6 +1686,10 @@ function marketplaceEscrowTermsFindings(record: EngagementRecord, mandate: State
   if (inspect - ship < inspectGap) return `inspectBy − shipBy is under minInspectGap (${inspectGap / 1000}s)`
   const proof = template.deliveryProof
   if (!proof) return 'the template has shipBy and inspectBy but declares no deliveryProof'
+  // A type a party may sign could be posted first by that party and block the real proof as ALREADY_SHIPPED.
+  // V18 in @eng/core cannot read the statement registry, so the co-signer checks it here.
+  const selfAttest = REGISTRY[proof.statementType]?.selfAttest
+  if (selfAttest !== 'never') return `deliveryProof.statementType ${proof.statementType} must be a registered type no party may sign (selfAttest "never"), got ${JSON.stringify(selfAttest ?? null)}`
   const accounts = record.attesters?.[proof.attester]?.accounts
   if (!Array.isArray(accounts) || accounts.length === 0 || accounts.some((a) => typeof a !== 'string' || a.length === 0)) {
     return `record.attesters.${proof.attester}.accounts must name the delivery attester`
