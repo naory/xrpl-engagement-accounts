@@ -75,6 +75,31 @@ describe('asset-transfer@1 co-signer', () => {
     await expect(svc.ingest(ENG, transfer(registry, '2026-11-02T11:59:30Z', 'asset-2'))).rejects.toThrow(/ALREADY_SHIPPED/)
   })
 
+  it('refuses the seller listed as the registry, and a seller key set as the registry RegularKey', async () => {
+    const listed = record()
+    listed.attesters = { registry: { accounts: [W.atlas.address], kind: 'REGISTRY', types: ['registry.transfer/1'] } }
+    const listedSvc = new CosignerService({
+      signer: localSigner(W.cosigner), source: new FixtureLedgerSource(snap(OPEN)),
+      templates: [template], policies: [baseline12, policy],
+    })
+    await listedSvc.register(listed, mandate())
+    await expect(listedSvc.ingest(ENG, transfer(W.atlas, '2026-11-01T00:00:30Z', 'asset-listed-seller'))).rejects.toThrow(/SELF_ATTESTED/)
+
+    const source = new FixtureLedgerSource(snap('2026-11-02T12:00:00Z'))
+    source.snap.accounts[registry.address] = { exists: true, masterDisabled: false, regularKey: W.atlas.address }
+    const svc = new CosignerService({
+      signer: localSigner(W.cosigner), source, templates: [template], policies: [baseline12, policy],
+    })
+    await svc.register(record(), mandate())
+    const posed = signStatement({
+      v: 'eng.att/1', type: 'registry.transfer/1', engagementId: ENG,
+      subject: { item: 'asset-1' }, claim: { status: 'transferred' },
+      observedAt: '2026-11-02T11:59:00Z', issuedAt: '2026-11-02T11:59:00Z', nonce: 'asset-regular-key',
+      attester: { account: registry.address, kind: 'REGISTRY' },
+    }, W.atlas)
+    await expect(svc.ingest(ENG, posed)).rejects.toThrow(/SELF_ATTESTED/)
+  })
+
   it('refunds when the registry stays silent, and releases after a recorded transfer', async () => {
     const quiet = await setup('2026-11-04T00:00:01Z')
     expect((await quiet.svc.timeouts(ENG))?.outcome).toBe('default.refund')

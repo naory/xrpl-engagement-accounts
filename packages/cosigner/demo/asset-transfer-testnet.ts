@@ -176,7 +176,7 @@ async function waitAged(client: Client, accounts: string[]): Promise<void> {
 function stmt(signer: Wallet, type: string, engagementId: string, claim: Json) {
   const at = new Date().toISOString()
   return signStatement({
-    v: 'eng.att/1', type, engagementId, subject: { item: 'job-1' }, claim,
+    v: 'eng.att/1', type, engagementId, subject: { item: 'asset-1' }, claim,
     observedAt: at, issuedAt: at, nonce: `${type}-${Date.now()}-${signer.address.slice(1, 5)}`,
     attester: { account: signer.address, kind: 'REGISTRY' },
   }, signer)

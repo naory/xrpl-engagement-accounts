@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { signStatement, type Statement, type Template } from '@eng/core'
-import { decide, lintPolicy, type DecideInput, type Decision, type EngagementRecord, type LedgerSnapshot, type PolicyDoc } from '@eng/policy'
+import { decide, lintPolicy, verifyStatements, type DecideInput, type Decision, type EngagementRecord, type LedgerSnapshot, type PolicyDoc } from '@eng/policy'
 import { LEDGER_INDEX, W, closeBatch, fixtureTrust, memo, wallet } from './fixtures.ts'
 
 const root = new URL('../../../', import.meta.url)
@@ -92,6 +92,24 @@ describe('asset-transfer@1 policy', () => {
     }))
     expect(released.failing).toEqual([])
     expect(released.decision).toBe('SIGN')
+  })
+
+  it('a transfer observed more than 6h before receipt is STALE', () => {
+    const observed = '2026-11-02T00:00:00Z'
+    const s = signStatement({
+      v: 'eng.att/1', type: 'registry.transfer/1', engagementId: ENG,
+      subject: { item: 'asset-1' }, claim: { status: 'transferred' },
+      observedAt: observed, issuedAt: observed, nonce: 'asset-lag',
+      attester: { account: registry.address, kind: 'REGISTRY' },
+    }, registry)
+    const windows = { 'registry.transfer/1': 'shipBy' }
+    const judge = (received: string) => verifyStatements(
+      [s], engagement(), ledger(received),
+      new Map([[s.id, { receivedAt: received, attesterIsParty: false }]]),
+      windows,
+    )
+    expect(judge('2026-11-02T06:00:01Z').rejected.map((r) => r.code)).toContain('STALE')
+    expect(judge('2026-11-02T05:59:59Z').rejected).toEqual([])
   })
 
   it('a statement signed by the seller is not a transfer', () => {
