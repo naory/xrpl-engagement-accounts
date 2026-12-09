@@ -548,7 +548,8 @@ async function clip3(client: Client, svc: CosignerService, account: Wallet, f: M
   await sleep((RULING_SECS + 5) * 1000)
   const first = await retryCall(client, 'overdue', () => svc.overdue(f.engagementId))
   record('ME6 alert', 'ruling overdue pages and does not sign', 'RULING_OVERDUE', first?.alert ?? 'none', first?.alert === 'RULING_OVERDUE')
-  await sleep(16_000)
+  // Ledger close time, not wall time, gates the repeat. 16s of wall time was not always 15s of close time.
+  await sleep(40_000)
   const again = await retryCall(client, 'overdue', () => svc.overdue(f.engagementId))
   record('ME6 repeat', 'the alert repeats', 'RULING_OVERDUE', again?.alert ?? 'none', again?.alert === 'RULING_OVERDUE')
   const late = await retryCall(client, 'ruling', () => svc.ingest(f.engagementId, stmt(cast.arbiter, 'party.ruling/1', f.engagementId, { outcome: 'refund' }))).then(() => 'receipted', (e) => (e as Error).message)
