@@ -83,7 +83,7 @@
       "requires": "ruling"
     },
     "default.refund": {
-      "description": "The seller never recorded a shipment by shipBy. The co-signer emits a signed timeout notice; on request it builds a short-lived proposal that the buyer signs first, then the arbiter verifies independently, signs and submits: the whole balance (a sweep) goes back to the buyer. Either party can be the second signer.",
+      "description": "The seller never recorded a shipment by shipBy. The co-signer emits a signed timeout notice; on request it builds a short-lived proposal that the buyer signs first, then the arbiter verifies independently, signs and submits: the whole balance (a sweep) goes back to the buyer. Either party can be the first signer.",
       "signers": [
         [
           "arbiter",
@@ -100,7 +100,7 @@
       "requires": "timeout"
     },
     "default.release": {
-      "description": "Shipped, and nobody disputed by inspectBy. The co-signer emits a signed timeout notice; on request it builds a short-lived proposal that the seller signs first, then the arbiter verifies independently, signs and submits: the seller is paid the price less the fee, and anything extra is swept back to the buyer. Either party can be the second signer.",
+      "description": "Shipped, and nobody disputed by inspectBy. The co-signer emits a signed timeout notice; on request it builds a short-lived proposal that the seller signs first, then the arbiter verifies independently, signs and submits: the seller is paid the price less the fee, and anything extra is swept back to the buyer. Either party can be the first signer.",
       "signers": [
         [
           "arbiter",
@@ -140,6 +140,11 @@
   "attestationWindows": {
     "shipping.shipped/1": "shipBy",
     "party.dispute/1": "inspectBy"
+  },
+  "deliveryProof": {
+    "attester": "shipping",
+    "statementType": "shipping.shipped/1",
+    "credentialType": "ENG/ATTESTER/SHIPPING"
   },
   "dispute": {
     "by": [

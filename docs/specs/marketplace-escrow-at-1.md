@@ -2,6 +2,8 @@
 
 Status: **committed v4.1.1**. Option (a) is the signer rule. The policy is `pol_marketplace-escrow@1.1.0`. The template books zero Tickets and stores no pre-signed transactions. Missed deadlines are signed live.
 
+`deliveryProof` is now on the template (`shipping`, `shipping.shipped/1`, `ENG/ATTESTER/SHIPPING`), and the timeout wording says either party can be the first signer. Both change `documentHash` of `templates/marketplace-escrow@1.json`. A durable co-signer that registered a deal against the previous hash quarantines that deal on restart: reads still answer. decide, tick, ingest, proposeTimeout, verifyTimeout, submitTimeoutSignature and storePresigned throw `ENGAGEMENT_STALE`. `timeouts()` and `overdue()` return null. Deals opened after the restart pin the new hash. There is no migration of the old pin.
+
 The notes below were the refactor spec, written against `5f663b2`. P1 and P2 are decided and shipped: Option (a), and policy `1.1.0` (the `1.0.0` file is gone). `path:line` citations in the planning sections refer to that older tree unless a path is given in full.
 
 Files on the box:
@@ -135,7 +137,7 @@ The open Batch is Payment (buyer, via BatchSigners), then `SignerListSet` (3/3/4
 | `dispute.refund` / `dispute.release` | Arbiter rules | arbiter + buyer / arbiter + seller | unchanged | `none`, `requires: "ruling"` | none |
 
 **Why the defaults are advisory.**
-- Arbiter + party already reaches 7, so V12 rejects declaring `ledger` (`packages/core/src/template.ts:279-289`).
+- Arbiter + party already reaches 7, so V12 rejects declaring `ledger` (`packages/core/src/template.ts:293-303`).
 - `signsStage` gives advisory stages a signed decision record and no ledger signature (`packages/cosigner/src/service.ts:1024-1032`, `:996`).
 - This is the same pattern as hotel's advisory `ruling.default` (`policies/hotel@2.0.0.json:435-436`; `packages/cosigner/src/hotel/flow.ts:430-442`).
 
@@ -168,7 +170,7 @@ ledger: Batch tesSUCCESS → payouts, trust line removed, AccountDelete → noti
 
 **Repeats and log growth.**
 - The notice is re-sent every `params.timeoutRepeat` (proposed 24 h, like `rulingOverdueRepeat`), with bounded webhook retry on the `noteAlertDelivery` pattern (`service.ts:1159-1182`), until the account is deleted.
-- A re-send with an identical fingerprint (`outcome + facts`) isn't written to the decision log again. That's the same approach as `logTickRefusal` (`packages/cosigner/src/service.ts:954-964`).
+- A re-send with an identical fingerprint (`outcome + facts`) isn't written to the decision log again. That's the same approach as `logTickRefusal` (`packages/cosigner/src/service.ts:960-970`).
 - **`decide()` runs only on proposal pull**, so a deal waiting on an offline party doesn't add a decision record every round. This fixes [DL]'s log-growth item.
 
 ### 3.3 Proposal: exact bytes and validity
@@ -239,7 +241,8 @@ The arbiter is automated and always on (D6). It **must not** trust the notice or
 
    A Credential alone, a balance alone, a Credential created after `inspectBy`, or an expired Credential does **not** block release. That closes two DoS vectors: the buyer self-issuing `ENG/DISPUTE` after `inspectBy` with no bond, and anyone sending ≥ 0.5 RLUSD to the account.
 5. **Shipment:**
-   - Every `shipping.shipped/1` must verify against the named carrier account (`verifyStatement`; carrier from `record.attesters.shipping.accounts`). That rules out a forged shipment.
+   - The template declares the proof (`deliveryProof` at `templates/marketplace-escrow@1.json:144`): attester slot `shipping`, statement `shipping.shipped/1`, Credential `ENG/ATTESTER/SHIPPING`. Check 5 reads that block. It is not hardcoded to shipping. Registration refuses a `deliveryProof.statementType` that a party may sign, anything other than `selfAttest: "never"` in the statement registry (`selfAttest` (`packages/cosigner/src/service.ts:1691`)), so a party cannot post the proof first and block the real one as `ALREADY_SHIPPED`.
+   - Every statement of that type must verify against an account named in `record.attesters.shipping.accounts` (`verifyStatement`; the signer is that account). That rules out a forged shipment. A statement of another type is not this check.
    - **Residual [inference]:** a compromised co-signer could *withhold* a genuine shipment to force a refund. Mitigation: the seller, or the carrier, can hand the arbiter the carrier statement and its `cosigner.receipt/1` directly. A receipted shipment shown to the arbiter overrides the notice.
 6. **Payees:** exactly the record's parties and fee account (B6 `allowedDestinations`; ML6/MR4 amounts).
 7. **Sequence:** `tx.Sequence ==` its validated `account_data.Sequence`, and inners are `seq + 1 …`.
