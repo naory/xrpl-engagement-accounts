@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import xrpl from 'xrpl'
 import * as keypairs from 'ripple-keypairs'
 import { encodeForMultisigning } from 'ripple-binary-codec'
-import { Amount, documentHash, formatAmount, newNonce, parseAmount, signStatementAsync, signerBlob, verifyStatement, zero, type AssetDef, type Signer, type Statement, type Template } from '@eng/core'
+import { Amount, documentHash, formatAmount, newNonce, parseAmount, signStatementAsync, signerBlob, verifyStatement, zero, type AssetDef, type DeliveryProof, type Signer, type Statement, type Template } from '@eng/core'
 import {
   Assets, LedgerFacts, REGISTRY, TxFacts, attesterTypeAllowed, baselineFor, canonicalTrust, celDurationMs, decide, decisionStatementBody, isClassicAddress, layerHash, nightsElapsed, resolvePolicy, resolvedAssets, withCanonicalTrust,
   type Decision, type EngagementRecord, type InflightEntry, type LedgerSnapshot, type PolicyDoc, verifyStatements,
@@ -383,7 +383,8 @@ export class CosignerService {
     if (accredited.length || shipDeal) {
       const assets = this.assetsOf(all, bound)
       const subjects = accredited.map((r) => bound.parties[r]).filter((a): a is string => typeof a === 'string')
-      if (shipDeal) for (const a of bound.attesters?.shipping?.accounts ?? []) if (typeof a === 'string' && !subjects.includes(a)) subjects.push(a)
+      const proof = template.deliveryProof
+      if (shipDeal && proof) for (const a of bound.attesters?.[proof.attester]?.accounts ?? []) if (typeof a === 'string' && !subjects.includes(a)) subjects.push(a)
       const keyAccounts = shipDeal && typeof bound.parties.principal === 'string' ? [bound.parties.principal] : []
       let ledger: LedgerSnapshot
       try { ledger = await this.o.source.snapshot({ account: bound.account, assets, accounts: keyAccounts, credentialSubjects: subjects, historySecs: 0 }) } catch (e) { throw new LedgerUnavailableError(e) }
@@ -395,7 +396,7 @@ export class CosignerService {
         const codes = neutralityFindings(bound, mandate, accredited, all, new LedgerFacts(ledger, new Assets(assets)))
         if (codes.length) throw new Error(`NOT_NEUTRAL: ${codes.join(', ')}`)
       }
-      const cred = marketplaceShippingCredentialFinding(bound, template, ledger)
+      const cred = deliveryCredentialFinding(bound, template, ledger)
       if (cred) throw new Error(`INVALID_TERMS: ${cred}`)
     }
     const st: EngagementState = {
@@ -534,15 +535,16 @@ export class CosignerService {
   }
 
   /**
-   * Shipment order for a template that windows `shipping.shipped/1`: nothing before open, and only the
-   * first receipted shipment counts. The window is the gate, not `template.dispute` and not the template id.
+   * Delivery order for a template that windows its `deliveryProof.statementType` (marketplace-escrow@1:
+   * `shipping.shipped/1`): nothing before open, and only the first receipted proof counts. The window is the
+   * gate, not `template.dispute` and not the template id. The code stays ALREADY_SHIPPED on every template.
    */
-  private checkShipmentSequence(st: EngagementState, ledger: LedgerSnapshot): void {
+  private checkDeliverySequence(st: EngagementState, proof: DeliveryProof, ledger: LedgerSnapshot): void {
     const open = Date.parse(st.record.timers?.open ?? '')
     if (Number.isNaN(open)) throw new Error('NO_DEADLINE: engagement has no timer open')
-    if (Date.parse(ledger.closeTime) < open) throw new Error(`TOO_EARLY: a shipment cannot be receipted before open (${st.record.timers!.open})`)
+    if (Date.parse(ledger.closeTime) < open) throw new Error(`TOO_EARLY: a ${proof.statementType} cannot be receipted before open (${st.record.timers!.open})`)
     const posted = [...st.attestations.values()].map((a) => a.statement)
-    if (posted.some((p) => p.type === 'shipping.shipped/1')) throw new Error('ALREADY_SHIPPED: only the first receipted shipment counts')
+    if (posted.some((p) => p.type === proof.statementType)) throw new Error(`ALREADY_SHIPPED: only the first receipted ${proof.statementType} counts`)
   }
 
   /**
@@ -605,7 +607,8 @@ export class CosignerService {
       if (s.attester.account !== parties.counterparty) throw new Error(`NOT_COUNTERPARTY: only the counterparty confirms the booking (${s.attester.account})`)
       if (firstConfirmation) throw new Error('ALREADY_CONFIRMED: the booking already has a receipted confirmation')
     }
-    if (st.template.attestationWindows?.['shipping.shipped/1'] && s.type === 'shipping.shipped/1') this.checkShipmentSequence(st, ledger)
+    const proof = st.template.deliveryProof
+    if (proof && st.template.attestationWindows?.[proof.statementType] && s.type === proof.statementType) this.checkDeliverySequence(st, proof, ledger)
     if (s.type === 'party.dispute/1' && st.template.dispute) {
       this.checkDeclaredDispute(st, s, assets, ledger)
     } else if (s.type === 'party.dispute/1') {
@@ -1344,8 +1347,9 @@ export class CosignerService {
   }
 
   private timeoutFacts(st: EngagementState, ledger: LedgerSnapshot): { shipped: boolean; disputeOpen: boolean; balance: string } {
-    const carriers = new Set(st.record.attesters?.shipping?.accounts ?? [])
-    const shipped = [...st.attestations.values()].some((a) => a.statement.type === 'shipping.shipped/1' && carriers.has(a.statement.attester.account))
+    const proof = st.template.deliveryProof
+    const attesters = new Set(proof ? st.record.attesters?.[proof.attester]?.accounts ?? [] : [])
+    const shipped = [...st.attestations.values()].some((a) => a.statement.type === proof?.statementType && attesters.has(a.statement.attester.account))
     const code = st.record.asset ?? st.record.amount?.asset ?? ''
     const balance = ledger.balances[st.record.account]?.[code] ?? '0'
     const dispute = [...st.attestations.values()].some((a) => a.statement.type === 'party.dispute/1' && a.statement.attester.account === st.record.parties.principal)
@@ -1658,7 +1662,8 @@ function overdueRepeatMs(raw: unknown): number {
 /**
  * Deal-timer and mandate checks for a template that has shipBy and inspectBy (marketplace-escrow@1 §3).
  * Hotel templates have neither timer, so they return immediately. The 24h and 7d floors come from the
- * policy params, not from hardcoded template constants. Returns the first problem, or undefined.
+ * policy params, not from hardcoded template constants. The template must declare its deliveryProof (V18),
+ * and the record must name an account in that attester slot. Returns the first problem, or undefined.
  * The mandate is `party.mandate/1` for this engagement, signed by the principal. The signing key
  * is checked against the ledger after the snapshot: the principal's master key, unless that key is
  * disabled, or the principal's current RegularKey. `claim.payee` and `claim.maximum` are the only
@@ -1676,9 +1681,11 @@ function marketplaceEscrowTermsFindings(record: EngagementRecord, mandate: State
   if (typeof inspectGap !== 'number') return inspectGap
   if (ship - open < shipWindow) return `shipBy − open is under minShipWindow (${shipWindow / 1000}s)`
   if (inspect - ship < inspectGap) return `inspectBy − shipBy is under minInspectGap (${inspectGap / 1000}s)`
-  const accounts = record.attesters?.shipping?.accounts
+  const proof = template.deliveryProof
+  if (!proof) return 'the template has shipBy and inspectBy but declares no deliveryProof'
+  const accounts = record.attesters?.[proof.attester]?.accounts
   if (!Array.isArray(accounts) || accounts.length === 0 || accounts.some((a) => typeof a !== 'string' || a.length === 0)) {
-    return 'record.attesters.shipping.accounts must name the carrier'
+    return `record.attesters.${proof.attester}.accounts must name the delivery attester`
   }
   if (record.terms?.rulingWindow !== undefined) return 'terms.rulingWindow is not a term of this deal'
   if (!mandate) return "the buyer's mandate is required"
@@ -1702,17 +1709,21 @@ function marketplaceEscrowTermsFindings(record: EngagementRecord, mandate: State
   return undefined
 }
 
-/** If an ENG/ATTESTER/SHIPPING credential for a named carrier is present, its expiry must be ≥ inspectBy. */
-function marketplaceShippingCredentialFinding(record: EngagementRecord, template: Template, ledger: LedgerSnapshot): string | undefined {
-  if (!template.timers?.shipBy || !template.timers?.inspectBy) return undefined
+/**
+ * If the template's `deliveryProof.credentialType` Credential (marketplace-escrow@1: ENG/ATTESTER/SHIPPING)
+ * is present for a named delivery attester, its expiry must be ≥ inspectBy.
+ */
+function deliveryCredentialFinding(record: EngagementRecord, template: Template, ledger: LedgerSnapshot): string | undefined {
+  const proof = template.deliveryProof
+  if (!template.timers?.shipBy || !template.timers?.inspectBy || !proof) return undefined
   const inspect = Date.parse(record.timers?.inspectBy ?? '')
   if (Number.isNaN(inspect)) return undefined
-  const accounts = new Set(record.attesters?.shipping?.accounts ?? [])
+  const accounts = new Set(record.attesters?.[proof.attester]?.accounts ?? [])
   for (const c of ledger.credentials) {
-    if (c.type !== 'ENG/ATTESTER/SHIPPING' || !accounts.has(c.subject)) continue
+    if (c.type !== proof.credentialType || !accounts.has(c.subject)) continue
     if (c.expiration == null) continue
     const exp = Date.parse(c.expiration)
-    if (Number.isNaN(exp) || exp < inspect) return `ENG/ATTESTER/SHIPPING credential for ${c.subject} expires before inspectBy`
+    if (Number.isNaN(exp) || exp < inspect) return `${proof.credentialType} credential for ${c.subject} expires before inspectBy`
   }
   return undefined
 }

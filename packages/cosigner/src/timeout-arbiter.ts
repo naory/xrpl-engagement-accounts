@@ -133,11 +133,13 @@ export function verifyArbiterTimeout(input: ArbiterTimeoutInput): ArbiterTimeout
     if ((onLedger && held) || (receiptedDispute(record, ledger, input.presentedDispute, inspect) && held)) return refuse(4, 'DISPUTE_OPEN')
   }
 
-  const carriers = new Set(record.attesters?.shipping?.accounts ?? [])
+  const proof = template.deliveryProof
+  if (!proof) return refuse(5, 'the template declares no deliveryProof')
+  const attesters = new Set(record.attesters?.[proof.attester]?.accounts ?? [])
   for (const s of statements) {
-    if (s.type !== 'shipping.shipped/1') continue
+    if (s.type !== proof.statementType) continue
     const v = verifyStatement(s)
-    if (!v.ok || !carriers.has(s.attester.account) || v.signerAddress !== s.attester.account) return refuse(5, 'a shipment does not verify for a named carrier')
+    if (!v.ok || !attesters.has(s.attester.account) || v.signerAddress !== s.attester.account) return refuse(5, `a ${proof.statementType} does not verify for a named ${proof.attester} attester`)
   }
 
   const allowed = new Set([record.parties.principal, record.parties.counterparty, record.fee?.to].filter((a): a is string => typeof a === 'string'))

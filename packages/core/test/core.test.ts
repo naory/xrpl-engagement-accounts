@@ -240,6 +240,48 @@ describe('template validator', () => {
     expect(validateTemplate(silent).errors.map((e) => e.id)).toContain('V6')
     expect(validateTemplate(marketplace()).errors).toEqual([])
   })
+  it('V18: marketplace-escrow@1 declares the shipping slot, shipping.shipped/1 and ENG/ATTESTER/SHIPPING', () => {
+    expect(marketplace().deliveryProof).toEqual({ attester: 'shipping', statementType: 'shipping.shipped/1', credentialType: 'ENG/ATTESTER/SHIPPING' })
+    const descriptions = ['default.refund', 'default.release'].map((o) => marketplace().outcomes[o].description)
+    for (const d of descriptions) {
+      expect(d).toContain('Either party can be the first signer.')
+      expect(d).not.toContain('second signer')
+    }
+  })
+  it('V18: shipBy and inspectBy need a deliveryProof, and a deliveryProof needs both timers', () => {
+    const v18 = (t: Template) => validateTemplate(t).errors.filter((e) => e.id === 'V18').map((e) => e.message)
+    const missing = marketplace()
+    delete missing.deliveryProof
+    expect(v18(missing)).toEqual(['timers shipBy and inspectBy need a deliveryProof (attester, statementType, credentialType)'])
+
+    const noTimers = marketplace()
+    delete noTimers.timers!.inspectBy
+    expect(v18(noTimers)).toEqual(['deliveryProof needs both shipBy and inspectBy timers'])
+
+    const hotelWithProof = hotel2()
+    hotelWithProof.deliveryProof = { attester: 'shipping', statementType: 'shipping.shipped/1', credentialType: 'ENG/ATTESTER/SHIPPING' }
+    expect(v18(hotelWithProof)).toEqual(['deliveryProof needs both shipBy and inspectBy timers'])
+  })
+  it('V18: the attester slot is not a role, the type is type/version, the Credential is ENG/ATTESTER/<KIND>', () => {
+    const v18 = (t: Template) => validateTemplate(t).errors.filter((e) => e.id === 'V18').map((e) => e.message)
+    const party = marketplace()
+    party.deliveryProof!.attester = 'counterparty'
+    expect(v18(party)).toEqual(['deliveryProof.attester counterparty is a role on this template; the delivery attester must not be a party'])
+
+    const blank = marketplace()
+    blank.deliveryProof!.attester = ''
+    expect(v18(blank)).toEqual(['deliveryProof.attester "" is not an attester slot name'])
+
+    const type = marketplace()
+    type.deliveryProof!.statementType = 'shipped'
+    expect(v18(type)).toEqual(['deliveryProof.statementType "shipped" does not name a statement type (type/version)'])
+
+    const cred = marketplace()
+    cred.deliveryProof!.credentialType = 'ENG/DISPUTE'
+    expect(v18(cred)).toEqual(['deliveryProof.credentialType "ENG/DISPUTE" is not an ENG/ATTESTER/<KIND> Credential type'])
+
+    expect(v18(marketplace())).toEqual([])
+  })
 
   // Option (a) live marketplace, inlined. Every outcome is signed when it runs; no Tickets.
   const liveMarketplace = (): Template => structuredClone({
@@ -273,6 +315,7 @@ describe('template validator', () => {
       rulingDueBy: { from: 'disputeOpened', durationSecs: 432000, onExpire: 'escalate' },
     },
     attestationWindows: { 'shipping.shipped/1': 'shipBy', 'party.dispute/1': 'inspectBy' },
+    deliveryProof: { attester: 'shipping', statementType: 'shipping.shipped/1', credentialType: 'ENG/ATTESTER/SHIPPING' },
     dispute: { by: ['principal'], bond: { base: 'amount', plusParam: 'minDisputeBond' }, lateRuling: 'accept', overdueTimer: 'rulingDueBy' },
     blueprints: {
       'close.split': { steps: ['pay.counterparty?', 'pay.serviceFee?', 'pay.principal?', 'trustline.remove', 'account.delete'], closes: true },

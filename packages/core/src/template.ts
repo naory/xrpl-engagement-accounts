@@ -69,6 +69,17 @@ export interface DisputeDef {
   overdueTimer?: string
 }
 
+/**
+ * The statement that proves delivery on a template with shipBy and inspectBy timers (V18): the
+ * `record.attesters` slot that posts it, its statement type, and the accreditation Credential that
+ * attester holds. marketplace-escrow@1 declares `shipping`, `shipping.shipped/1`, `ENG/ATTESTER/SHIPPING`.
+ */
+export interface DeliveryProof {
+  attester: string
+  statementType: string
+  credentialType: string
+}
+
 export interface Template {
   templateId: string
   class: TemplateClass
@@ -92,6 +103,8 @@ export interface Template {
   baselineRef?: string
   /** Present only when the template declares its own dispute. Hotel templates omit this. */
   dispute?: DisputeDef
+  /** Required exactly when the template has shipBy and inspectBy timers (V18). Hotel templates omit this. */
+  deliveryProof?: DeliveryProof
   /** "live": no outcome may be pre-signed and the deal books no Tickets (V17). */
   signing?: 'live'
 }
@@ -121,6 +134,7 @@ export interface ValidationResult {
 const MAX_SIGNERS = 32 // XRPL ExpandedSignerList
 const MAX_BATCH_INNER = 8 // XLS-56
 const MAX_TICKETS = 250 // per account
+const STATEMENT_TYPE = /^[a-z][a-z0-9]*(\.[a-z][a-zA-Z0-9]*)+\/\d+$/
 
 export function weightOf(t: Template, set: Iterable<string>): number {
   let w = 0
@@ -294,7 +308,7 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
   const knownTimers = new Set([...Object.keys(timers), ...Object.values(timers).map((tm) => tm.from)])
   for (const [key, timer] of Object.entries(t.attestationWindows ?? {})) {
     const [type, phase, ...rest] = key.split('#')
-    if (!/^[a-z][a-z0-9]*(\.[a-z][a-zA-Z0-9]*)+\/\d+$/.test(type) || rest.length || phase === '') err('V13', `attestationWindows: "${key}" does not name a statement type (type/version, optionally #phase)`)
+    if (!STATEMENT_TYPE.test(type) || rest.length || phase === '') err('V13', `attestationWindows: "${key}" does not name a statement type (type/version, optionally #phase)`)
     if (typeof timer !== 'string' || !knownTimers.has(timer)) err('V13', `attestationWindows["${key}"]: unknown timer ${JSON.stringify(timer)}`)
   }
   // V14: window ordering. The entry-dispute window may not close before check-in does (a guest denied entry
@@ -338,6 +352,19 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
   if (t.signing === 'live') {
     for (const [on, o] of Object.entries(t.outcomes)) if (o.presigned || o.finalSigner || o.variants) err('V17', `outcome ${on}: signing is "live", so no outcome may be pre-signed`)
     if (tickets !== 0) err('V17', `signing is "live" but the template books ${tickets} Tickets`)
+  }
+
+  // V18: shipBy and inspectBy come with a declared delivery proof. The attester slot is a `record.attesters`
+  // key, never a role, so no party can post the proof that moves money to the counterparty.
+  const proof = t.deliveryProof
+  const shipDeal = Boolean(timers.shipBy && timers.inspectBy)
+  if (shipDeal && !proof) err('V18', 'timers shipBy and inspectBy need a deliveryProof (attester, statementType, credentialType)')
+  if (proof && !shipDeal) err('V18', 'deliveryProof needs both shipBy and inspectBy timers')
+  if (proof) {
+    if (typeof proof.attester !== 'string' || !/^[a-z][a-zA-Z0-9]*$/.test(proof.attester)) err('V18', `deliveryProof.attester ${JSON.stringify(proof.attester ?? null)} is not an attester slot name`)
+    else if (t.roles[proof.attester]) err('V18', `deliveryProof.attester ${proof.attester} is a role on this template; the delivery attester must not be a party`)
+    if (typeof proof.statementType !== 'string' || !STATEMENT_TYPE.test(proof.statementType)) err('V18', `deliveryProof.statementType ${JSON.stringify(proof.statementType ?? null)} does not name a statement type (type/version)`)
+    if (typeof proof.credentialType !== 'string' || !/^ENG\/ATTESTER\/[A-Z][A-Z0-9_]*$/.test(proof.credentialType)) err('V18', `deliveryProof.credentialType ${JSON.stringify(proof.credentialType ?? null)} is not an ENG/ATTESTER/<KIND> Credential type`)
   }
 
   // V15: every arbiter role opts into the service's accreditation gate (the co-signer registers a deal only when
