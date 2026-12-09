@@ -1232,7 +1232,13 @@ export class CosignerService {
     if (st.template.signing !== 'live') throw new Error('NOT_LIVE: this template is not signed live')
     const ledger = await this.timeoutLedger(st)
     const due = this.timeoutDue(st, ledger)
-    if (!due || due.outcome !== outcome) return { decision: 'REFUSE', failing: ['NOT_DUE'] }
+    if (!due || due.outcome !== outcome) {
+      // A failed proof is not "not due": both automatic paths wait on the arbiter.
+      if (this.deliveryGrade(st).failed && st.template.deliveryProof?.onFail === 'dispute') {
+        return { decision: 'REFUSE', failing: ['AWAITING_RULING'] }
+      }
+      return { decision: 'REFUSE', failing: ['NOT_DUE'] }
+    }
     const txJson = this.timeoutTx(st, ledger, outcome)
     const txBlob = xrpl.encode(txJson as never)
     const proposedTxHash = documentHash(unsigned(xrpl.decode(txBlob) as Json))

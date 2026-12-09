@@ -377,6 +377,7 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
       if (typeof proof.passValue !== 'string' || proof.passValue.length === 0) err('V18', 'deliveryProof.passValue must be a non-empty string')
       if (proof.onFail !== 'dispute') err('V18', `deliveryProof.onFail ${JSON.stringify(proof.onFail ?? null)} must be "dispute" when a pass value is set`)
     }
+    if (proof.onFail === 'dispute' && !t.dispute) err('V18', 'deliveryProof.onFail "dispute" needs a dispute block, so a failed proof has a ruling case')
   }
 
   // V15: every arbiter role opts into the service's accreditation gate (the co-signer registers a deal only when

@@ -293,6 +293,9 @@ describe('template validator', () => {
     const job = load('job-escrow@1.json')
     expect(validateTemplate(job).errors).toEqual([])
     expect(job.deliveryProof?.onFail).toBe('dispute')
+    const noCase = structuredClone(job)
+    delete noCase.dispute
+    expect(v18(noCase)).toEqual(['deliveryProof.onFail "dispute" needs a dispute block, so a failed proof has a ruling case'])
   })
 
   // Option (a) live marketplace, inlined. Every outcome is signed when it runs; no Tickets.

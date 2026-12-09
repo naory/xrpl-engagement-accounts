@@ -409,7 +409,7 @@ async function main(): Promise<void> {
   const blocked = await retryCall(client, 'fail proposal', () => apiCall('POST', `/v1/engagements/${encodeURIComponent(failed.engagementId)}/timeout/proposal`, { outcome: 'default.release' }))
   const blockedFailing = (blocked.json.failing as string[] | undefined) ?? []
   const alert = await retryCall(client, 'overdue', () => svc.overdue(failed.engagementId))
-  record('JE4 release', 'a failed verification does not release, and the dispute is open', 'no release notice, REFUSE NOT_DUE, RULING_OVERDUE', `notice=${notice?.outcome ?? 'none'} ${blocked.json.decision} ${blockedFailing.join(',')} alert=${alert?.alert ?? 'none'}`, !notice && blocked.json.decision === 'REFUSE' && blockedFailing.includes('NOT_DUE') && alert?.alert === 'RULING_OVERDUE')
+  record('JE4 release', 'a failed verification does not release, and the dispute is open', 'no release notice, REFUSE AWAITING_RULING, RULING_OVERDUE', `notice=${notice?.outcome ?? 'none'} ${blocked.json.decision} ${blockedFailing.join(',')} alert=${alert?.alert ?? 'none'}`, !notice && blocked.json.decision === 'REFUSE' && blockedFailing.includes('AWAITING_RULING') && alert?.alert === 'RULING_OVERDUE')
 
   save()
   const fails = (results.tests as Array<{ pass: boolean }>).filter((t) => !t.pass).length
