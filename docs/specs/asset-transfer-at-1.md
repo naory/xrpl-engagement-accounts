@@ -37,7 +37,7 @@ The names stay `shipBy` and `inspectBy`.
 
 `deliveryProof` names the `registry` slot, `registry.transfer/1`, and `ENG/ATTESTER/REGISTRY` (`deliveryProof` (`templates/asset-transfer@1.json:85`)). There is no pass/fail field. Any receipted statement of that type from the named registry is the transfer.
 
-`registry.transfer/1` keeps `maxLagSecs` 21600 (`registry.transfer/1` (`packages/policy/src/pipeline.ts:23`)). A statement observed more than 6 hours before the co-signer receipts it is `STALE`, including inside the `shipBy` window. A statement the seller signs is `SELF_ATTESTED`. That includes the seller's own key as the registry RegularKey, and a third address that is the RegularKey of a party and of the registry. A statement signed by the registry account's master key is still accepted.
+`registry.transfer/1` keeps `maxLagSecs` 21600 (`registry.transfer/1` (`packages/policy/src/pipeline.ts:23`)). A statement observed more than 6 hours before the co-signer receipts it is `STALE`, including inside the `shipBy` window. A statement the seller signs is `SELF_ATTESTED`, including when the seller's key is the registry account's RegularKey. A party's own RegularKey is not checked: any account can point it at any address, so a buyer pointing theirs at the registry or its clerk key does not get the registry's statement refused.
 
 The seller posting `registry.transfer/1` is refused `SELF_ATTESTED`. Someone who was not named is `NOT_A_PARTY`. A second statement is `ALREADY_SHIPPED`.
 

@@ -100,11 +100,22 @@ describe('asset-transfer@1 co-signer', () => {
     await expect(svc.ingest(ENG, posed)).rejects.toThrow(/SELF_ATTESTED/)
   })
 
-  it('refuses a third address that is the RegularKey of the seller and of the registry', async () => {
+  // Anyone can point a RegularKey at any address, so a party's RegularKey says nothing about who signed.
+  it('accepts the registry master key when the buyer points its RegularKey at the registry', async () => {
+    const source = new FixtureLedgerSource(snap('2026-11-02T12:00:00Z'))
+    source.snap.accounts[W.dana.address] = { exists: true, masterDisabled: false, regularKey: registry.address }
+    const svc = new CosignerService({
+      signer: localSigner(W.cosigner), source, templates: [template], policies: [baseline12, policy],
+    })
+    await svc.register(record(), mandate())
+    await svc.ingest(ENG, transfer(registry, '2026-11-02T11:59:00Z', 'asset-master-squatted'))
+  })
+
+  it('accepts the registry clerk key when the buyer points its RegularKey at that clerk', async () => {
     const clerk = wallet('asset-registry-clerk')
     const source = new FixtureLedgerSource(snap('2026-11-02T12:00:00Z'))
     source.snap.accounts[registry.address] = { exists: true, masterDisabled: false, regularKey: clerk.address }
-    source.snap.accounts[W.atlas.address] = { exists: true, masterDisabled: false, regularKey: clerk.address }
+    source.snap.accounts[W.dana.address] = { exists: true, masterDisabled: false, regularKey: clerk.address }
     const svc = new CosignerService({
       signer: localSigner(W.cosigner), source, templates: [template], policies: [baseline12, policy],
     })
@@ -115,7 +126,7 @@ describe('asset-transfer@1 co-signer', () => {
       observedAt: '2026-11-02T11:59:00Z', issuedAt: '2026-11-02T11:59:00Z', nonce: 'asset-clerk',
       attester: { account: registry.address, kind: 'REGISTRY' },
     }, clerk)
-    await expect(svc.ingest(ENG, posed)).rejects.toThrow(/SELF_ATTESTED/)
+    await svc.ingest(ENG, posed)
   })
 
   it('accepts a registry master-key statement while a different RegularKey is installed', async () => {

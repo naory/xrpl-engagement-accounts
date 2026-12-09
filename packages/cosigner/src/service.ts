@@ -486,9 +486,7 @@ export class CosignerService {
     if (named.length > 0 && !attesterTypeAllowed(st.record.attesters, attester, s.type)) throw new Error(`TYPE_NOT_ALLOWED: ${s.type} is not in this attester's types`)
 
     const assets = this.assetsOf(st.layers, st.record)
-    // Party accounts too: a RegularKey of a party is a party signer, and the self-attest check reads it here.
-    const accounts = [...new Set([attester, ...Object.values(st.record.parties)])]
-    const ledger = await this.o.source.snapshot({ account: st.record.account, assets, accounts, credentialSubjects: [attester], historySecs: 0 })
+    const ledger = await this.o.source.snapshot({ account: st.record.account, assets, accounts: [attester], credentialSubjects: [attester], historySecs: 0 })
     const received = Date.parse(ledger.closeTime)
 
     const windows = st.template.attestationWindows ?? {}
