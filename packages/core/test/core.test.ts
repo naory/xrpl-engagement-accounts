@@ -293,6 +293,11 @@ describe('template validator', () => {
     const job = load('job-escrow@1.json')
     expect(validateTemplate(job).errors).toEqual([])
     expect(job.deliveryProof?.onFail).toBe('dispute')
+    const asset = load('asset-transfer@1.json')
+    const checked = validateTemplate(asset)
+    expect(checked.errors).toEqual([])
+    expect(checked.ticketsNeeded).toBe(0)
+    expect(asset.deliveryProof).toEqual({ attester: 'registry', statementType: 'registry.transfer/1', credentialType: 'ENG/ATTESTER/REGISTRY' })
   })
 
   // Option (a) live marketplace, inlined. Every outcome is signed when it runs; no Tickets.

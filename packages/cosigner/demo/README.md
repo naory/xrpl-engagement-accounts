@@ -93,6 +93,12 @@ The run buys about 2 RLUSD, and a 0.50 bond, from Ripple's Testnet issuer under 
 
 The timer names stay `shipBy` and `inspectBy`. A fail blocks both automatic paths and opens the ruling case; it does not refund by itself. The arbiter plus either party can move the funds. Missed deadlines are the co-signer's advice: the ledger does not enforce them. A verifier who colludes with the provider and posts `pass` gets the provider paid; the client's only remedy is a dispute before `inspectBy`. The run uses an in-memory copy (45s delivery, 110s client window, 20s ruling). The shipped template and policy are unchanged. Spec: [`docs/specs/job-escrow-at-1.md`](../../../docs/specs/job-escrow-at-1.md).
 
+## `asset-transfer-testnet.ts`
+
+`npm run demo:asset-transfer` runs three checks on XRPL Testnet. AT1: the named registry posts `registry.transfer/1` and the buyer confirms, so the seller is paid the price less the 0.5% fee, with nothing held back, and the account is deleted. AT2: no transfer by the deadline, and the buyer is refunded the full balance. AT3: a transfer statement from the seller is `SELF_ATTESTED`.
+
+The arbiter plus either party can move the funds. Missed deadlines are the co-signer's advice: the ledger does not enforce them. The run uses an in-memory copy (45s transfer deadline). The shipped template and policy are unchanged. Spec: [`docs/specs/asset-transfer-at-1.md`](../../../docs/specs/asset-transfer-at-1.md).
+
 
 ## `x402/b1-x402-testnet.ts`: what it checks
 

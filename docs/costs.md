@@ -37,6 +37,7 @@ Owner-wallet rows are every `owner-wallet` template in the validate-templates ou
 
 | Template | File | Tickets | Reserve |
 | --- | --- | --- | --- |
+| settlement-vault/asset-transfer@1 | `templates/asset-transfer@1.json` | 0 | 1.4 XRP |
 | settlement-vault/hotel@1 | `templates/hotel@1.json` | 9 | 3.2 XRP |
 | settlement-vault/hotel@2 | `templates/hotel@2.json` | 109 | 23.2 XRP |
 | settlement-vault/job-escrow@1 | `templates/job-escrow@1.json` | 0 | 1.4 XRP |
@@ -74,6 +75,10 @@ Schedule: base fee 10 drops (snapshot fallback when the ledger fee object has ne
 | Open, ticketCount 0 | 1 | 2 | 3 | 120 | 0.00012 |
 | Open, ticketCount 1 | 1 | 2 | 4 | 140 | 0.00014 |
 | Open, ticketCount 109 | 1 | 2 | 4 | 140 | 0.00014 |
+| settlement-vault/asset-transfer@1 close.split, 3 pay steps | 2 | 1.5 | 5 | 200120 | 0.20012 |
+| settlement-vault/asset-transfer@1 close.split, 3 pay steps | 3 | 1.5 | 5 | 200135 | 0.200135 |
+| settlement-vault/asset-transfer@1 close.refundAll, 1 pay step | 2 | 1.5 | 3 | 200090 | 0.20009 |
+| settlement-vault/asset-transfer@1 close.refundAll, 1 pay step | 3 | 1.5 | 3 | 200105 | 0.200105 |
 | settlement-vault/hotel@1 close.split, 3 pay steps | 2 | 1.5 | 5 | 200120 | 0.20012 |
 | settlement-vault/hotel@1 close.split, 3 pay steps | 3 | 1.5 | 5 | 200135 | 0.200135 |
 | settlement-vault/hotel@1 close.releaseAll, 2 pay steps | 3 | 1.5 | 4 | 200120 | 0.20012 |
