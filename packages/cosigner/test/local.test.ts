@@ -270,7 +270,7 @@ describe('local co-signer', () => {
     expect((fs.statSync(path.join(dir, 'cosigner.seed')).mode & 0o777)).toBe(0o600)
     const seed = fs.readFileSync(path.join(dir, 'cosigner.seed'), 'utf8').trim()
     expect(createHash('sha256').update(seed).digest('hex') === left).toBe(true)
-  })
+  }, 30_000) // two tsx child processes; past 5s when the whole suite runs in parallel
 
   it('ignores COSIGNER_SEED and does not echo the value', async () => {
     const secret = 'SENTINEL-COSIGNER-SEED-VALUE'

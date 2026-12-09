@@ -7,7 +7,8 @@ import { parseAmount } from '@eng/core'
 import { buildHotelTranscript, type HotelSimStep, type HotelTranscript } from '../src/hotel-sim.ts'
 
 let t: HotelTranscript
-beforeAll(async () => { t = await buildHotelTranscript() })
+// One build (about 6s) serves every test, including the freshness check below.
+beforeAll(async () => { t = await buildHotelTranscript() }, 60_000)
 
 /** The step for `stage` with `decision` (tick() results keep the co-signer's order, so it need not be the last). */
 const outcome = (p: HotelPath, stage: string, decision = 'SIGN'): HotelSimStep => {
@@ -117,8 +118,8 @@ describe('hotel stay simulated transcript', () => {
     expect(checked).toBeGreaterThan(0)
   })
 
-  it('the committed public/hotel-sim.json is exactly a fresh build', async () => {
+  it('the committed public/hotel-sim.json is exactly a fresh build', () => {
     const committed = JSON.parse(fs.readFileSync(new URL('../public/hotel-sim.json', import.meta.url), 'utf8'))
-    expect(committed).toEqual(JSON.parse(JSON.stringify(await buildHotelTranscript())))
+    expect(committed).toEqual(JSON.parse(JSON.stringify(t)))
   })
 })
