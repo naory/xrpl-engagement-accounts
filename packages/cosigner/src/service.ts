@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import xrpl from 'xrpl'
 import * as keypairs from 'ripple-keypairs'
 import { encodeForMultisigning } from 'ripple-binary-codec'
-import { Amount, accountKeyAuthorized, checkAttesterStatement, checkAttesterTerms, documentHash, formatAmount, newNonce, parseAmount, signStatementAsync, signerBlob, verifyStatement, zero, type AssetDef, type AttesterRegistry, type DeliveryProof, type Signer, type Statement, type Template } from '@eng/core'
+import { Amount, accountKeyAuthorized, attesterRegistryDrift, checkAttesterStatement, checkAttesterTerms, documentHash, formatAmount, newNonce, parseAmount, signStatementAsync, signerBlob, verifyStatement, zero, type AssetDef, type AttesterRegistry, type DeliveryProof, type Signer, type Statement, type Template } from '@eng/core'
 import {
   Assets, LedgerFacts, REGISTRY, TxFacts, baselineFor, canonicalTrust, celDurationMs, decide, decisionStatementBody, isClassicAddress, layerHash, nightsElapsed, resolvePolicy, resolvedAssets, withCanonicalTrust,
   type Decision, type EngagementRecord, type InflightEntry, type LedgerSnapshot, type PolicyDoc, verifyStatements,
@@ -88,7 +88,7 @@ interface EngagementState {
   /** Failed timeout webhook deliveries since the last success. Grows the retry backoff. */
   timeoutFailures?: number
   /** The one live proposal. Expired or invalidated proposals are deleted, never reused. */
-  timeoutProposal?: TimeoutProposal
+  timeoutProposal?: TimeoutProposal; attesterHashes?: Record<string, string>
 }
 
 /** Facts-only notice that a live timeout is due. It authorizes nothing. */
@@ -179,7 +179,7 @@ export interface CosignerOptions {
   trust?: Record<string, string>
   /**
    * Attester slots. Absent loads `attesters/` from this package's repo root.
-   * A deal pins the hash of each entry it uses. A later edit does not quarantine the deal.
+   * A deal pins the hash of each entry it uses. A later edit does not quarantine the deal. A changed or missing slot logs attester_registry_drift.
    */
   attesters?: AttesterRegistry
   /** Forward-only. A statement from one of these accounts is NOT_A_PARTY. Absent loads `attesters/deny.json`. */
@@ -207,7 +207,7 @@ export class CosignerService {
   private readonly log: Statement[] = []
   /** Serialize decisions per engagement so in-flight accounting is race-free. */
   private readonly locks = new Map<string, Promise<unknown>>()
-  private readonly trustDriftLogged = new Set<string>()
+  private readonly trustDriftLogged = new Set<string>(); private readonly attesterDriftChecked = new Set<string>()
   private readonly store: StateStore
   private readonly attesterRegistry: AttesterRegistry
   private readonly attesterDeny: readonly string[]
@@ -257,7 +257,7 @@ export class CosignerService {
       // The store returns these lists in insertion order, so the rebuilt Maps iterate as before the restart.
       const attestations = new Map(of(snap.attestations, id).map((a) => [a.statement.id, { statement: a.statement, receipt: a.receipt }]))
       const pinned = resolvePins(e.pins, this.o.policies, this.o.templates)
-      this.noteTrustDrift(e.record)
+      this.noteTrustDrift(e.record); warnAttesterDrift(this.attesterDriftChecked, this.attesterRegistry, id, e.pins.attesterHashes)
       if ('reason' in pinned) {
         this.stale.set(id, { record: e.record, registered: e.registered, attestations, closed: e.closed })
         console.warn(`ENGAGEMENT_STALE: ${id}: ${pinned.reason}; quarantined (reads only)`)
@@ -268,7 +268,7 @@ export class CosignerService {
         presigned: new Map(of(snap.presigned, id).map((p) => [p.outcome, p.blob])),
         completed: new Map(of(snap.completed, id).map((c) => [c.txHash, c.result])),
         lastRefusal: new Map(of(snap.lastRefusal, id).map((r) => [r.outcome, r.fingerprint])),
-        closed: e.closed,
+        closed: e.closed, attesterHashes: e.pins.attesterHashes,
         alertedAt: snap.meta[alertedAtKey(id)] || undefined,
         alertRetryAt: snap.meta[alertRetryAtKey(id)] || undefined,
         alertFailures: snap.meta[alertFailuresKey(id)] ? Number(snap.meta[alertFailuresKey(id)]) : undefined,
@@ -366,7 +366,7 @@ export class CosignerService {
     const existing = this.engagements.get(record?.engagementId)
     if (existing) {
       if (!isDeepStrictEqual(existing.registered, jsonCopy({ record, mandate }))) throw new Error(`ALREADY_REGISTERED: ${record.engagementId} is registered with a different record`)
-      return { ok: true, layers: existing.layers.map((l) => `${l.policyId}@${l.version} ${layerHash(l)}`) }
+      warnAttesterDrift(this.attesterDriftChecked, this.attesterRegistry, record.engagementId, existing.attesterHashes); return { ok: true, layers: existing.layers.map((l) => `${l.policyId}@${l.version} ${layerHash(l)}`) }
     }
     const template = this.o.templates.find((t) => t.templateId === record.template)
     if (!template) throw new Error(`unknown template ${record.template}`)
@@ -434,8 +434,8 @@ export class CosignerService {
       record: structuredClone({ consumed: [], ...bound }), registered: jsonCopy({ record: bound, mandate }), mandate, layers: all, template,
       attestations: new Map(), presigned: new Map(), completed: new Map(), lastRefusal: new Map(), closed: false,
     }
-    await this.store.transaction((tx) => tx.putEngagement({ engagementId: bound.engagementId, registered: st.registered, record: st.record, pins: pinsOf(all, template, bound, this.attesterRegistry), closed: false }))
-    this.engagements.set(bound.engagementId, st)
+    const pins = pinsOf(all, template, bound, this.attesterRegistry); st.attesterHashes = pins.attesterHashes; await this.store.transaction((tx) => tx.putEngagement({ engagementId: bound.engagementId, registered: st.registered, record: st.record, pins, closed: false }))
+    this.engagements.set(bound.engagementId, st); warnAttesterDrift(this.attesterDriftChecked, this.attesterRegistry, bound.engagementId, pins.attesterHashes)
     return { ok: true, layers: all.map((l) => `${l.policyId}@${l.version} ${layerHash(l)}`) }
   }
 
@@ -505,7 +505,7 @@ export class CosignerService {
   }
 
   private async ingestLocked(engagementId: string, s: Statement): Promise<Receipt> {
-    const st = this.live(engagementId)
+    const st = this.live(engagementId); warnAttesterDrift(this.attesterDriftChecked, this.attesterRegistry, engagementId, st.attesterHashes)
     const v = verifyStatement(s)
     if (!v.ok) throw new Error(`BAD_STATEMENT: ${v.reason}`)
     const prior = st.attestations.get(s.id)
@@ -1886,4 +1886,22 @@ function mandateMaximum(claim: unknown, assetCode: string): { value: string } | 
     return { value }
   }
   return { error: 'the mandate has no maximum' }
+}
+
+/**
+ * Warn when a deal's pinned attester slots no longer match the loaded registry. Once per engagement
+ * on this service (register, an identical re-register, restore, and the first ingest). Never throws:
+ * a changed or missing slot does not block, refuse, or quarantine the deal. No pin map logs nothing.
+ */
+function warnAttesterDrift(checked: Set<string>, registry: AttesterRegistry, engagementId: string, pinned: Record<string, string> | undefined): void {
+  if (!engagementId || checked.has(engagementId)) return
+  checked.add(engagementId)
+  try {
+    for (const drift of attesterRegistryDrift(pinned, registry)) {
+      console.warn(JSON.stringify({
+        level: 'warn', msg: 'attester_registry_drift', engagementId,
+        slot: drift.slot, pinned: drift.pinned, current: drift.current,
+      }))
+    }
+  } catch { /* a drift warning never blocks the deal */ }
 }

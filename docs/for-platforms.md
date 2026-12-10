@@ -16,7 +16,7 @@ A stay of 15 nights or more is not refused at registration. `registerLocked` rej
 
 `signerProviderFromEnv` throws when `COSIGNER_KEY_SOURCE` is `kms`. No KMS or HSM provider is bundled (`COSIGNER_KEY_SOURCE` (`packages/cosigner/src/keys.ts:31`)). `KmsSeedStore` is a comment, not a class (`KmsSeedStore` (`packages/cosigner/src/pool.ts:64`)).
 
-`neutralityFindings` runs from `registerLocked` (`neutralityFindings` (`packages/cosigner/src/service.ts:427`)). `decide` is a separate entry point (`decide` (`packages/cosigner/src/service.ts:494`)). The trust model records that `decide` does not run the check again (`decide` (`docs/trust-model.md:111`)).
+`neutralityFindings` runs from `registerLocked` (`neutralityFindings` (`packages/cosigner/src/service.ts:427`)). `decide` is a separate entry point (`decide` (`packages/cosigner/src/service.ts:494`)). The trust model records that `decide` does not run the check again (`decide` (`docs/trust-model.md:113`)).
 
 This repository does not submit `CredentialDelete` (`CredentialDelete` (`docs/spec/attestations.md:3`)). What that leaves on an open deal is the revocation section below.
 
@@ -58,7 +58,7 @@ The hotel demo generates the co-signer wallet on its own, and the comment says t
 
 ## The revocation limit
 
-Removing or expiring the credential does not take an arbiter off a SignerList that is already installed. The arbiter's weight stays, and `settle.ruling` is still not co-signed (`SignerList` (`docs/trust-model.md:119`)).
+Removing or expiring the credential does not take an arbiter off a SignerList that is already installed. The arbiter's weight stays, and `settle.ruling` is still not co-signed (`SignerList` (`docs/trust-model.md:121`)).
 
 `buildOpenBatch` installs that list once, in the open Batch (`SignerListSet` (`packages/ledger/src/xrpl-io.ts:60`)). The draft notes that this code does not submit `CredentialDelete` (`CredentialDelete` (`docs/spec/attestations.md:3`)).
 
