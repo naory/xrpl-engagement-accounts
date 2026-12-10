@@ -1,0 +1,11 @@
+{
+  "templateId": "fixture/bad-schema",
+  "class": "escrow",
+  "asset": { "code": "RLUSD" },
+  "quorum": 7,
+  "roles": {
+    "arbiter": { "weight": "2", "kind": "arbiter", "operatedBy": "external" }
+  },
+  "outcomes": {},
+  "blueprints": {}
+}
