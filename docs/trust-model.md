@@ -70,6 +70,8 @@ A longer neutrality design (several outside accreditors, a trust-list file) is n
 
 ## What the policy co-signer enforces
 
+The policy check runs before every co-signed spend. For `dispute.*` and `default.*` outcomes it runs only inside the arbiter's timeout check.
+
 `signsStage` signs a stage only when a template outcome maps to it, a signer set includes the co-signer, and enforcement is not `advisory` or `none` (`signsStage` (`packages/cosigner/src/service.ts:1100`)). Other stages can still get a decision record. They do not get a signature.
 
 On the owner wallets, owner weight 2 equals quorum 2 (`quorum` (`templates/procurement@1.json:11`)). `owner.close` is `enforcement` `advisory` (`enforcement` (`templates/procurement@1.json:14`), `enforcement` (`templates/shopping@1.json:14`)). The owner can sweep and delete the account without the co-signer. Caps below apply to agent spends, which need the co-signer to reach quorum (`enforcement` (`templates/procurement@1.json:13`)).
