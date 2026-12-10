@@ -22,7 +22,13 @@ The minimal winning sets are `{counterparty, arbiter}`, `{principal, arbiter}`, 
 
 Any other escrow shape is rejected. A role whose weight is not that number is reported on the field, for example `roles.arbiter.weight: expected 4, got 5`. The quorum must be 7.
 
-`class: "owner-wallet"` is the declared override. `shopping@1` and `procurement@1` already set it. Both are owner 2, agent 1, co-signer 1, quorum 2, and the check accepts that shape because of the class. No extra field is required, and those files are not rewritten.
+`class: "owner-wallet"` is the declared override. It is not a bypass. The authoring check accepts that class only when all three of these hold:
+
+- exactly one role has kind `owner` or `principal`, and that role's weight alone meets quorum
+- no role has kind `counterparty` or `arbiter`
+- every winning set that does not include that owner includes the `cosigner` role
+
+`shopping@1` and `procurement@1` already set `class: "owner-wallet"`. Both are owner 2, agent 1, co-signer 1, quorum 2. The owner's weight meets quorum alone, and the other winning set is agent plus co-signer. No extra field is required, and those files are not rewritten. An escrow signer list with the class changed to `owner-wallet` fails on the fields above.
 
 ## Deadlines and defaults
 
@@ -46,11 +52,11 @@ Missed deadlines are advisory. The ledger does not enforce `shipBy` or `inspectB
 }
 ```
 
-`attester` is a slot name on the engagement record, not a signer role. The seller is `counterparty`, so the seller cannot post this statement. `statementType` must be `type/version` and a key in the attestation registry (`REGISTRY` in `packages/policy/src/pipeline.ts`). `registry.transfer/1` is in that registry. `credentialType` is `ENG/ATTESTER/REGISTRY`.
+`attester` is a slot name on the engagement record, not a signer role. The allowed slots are `shipping`, `verifier`, and `registry`, exported as `DELIVERY_ATTESTER_SLOTS` from `packages/core/src/template.ts`. V18, the co-signer, and this check all read that set. The seller is `counterparty`, so the seller cannot post this statement. `statementType` must be `type/version` and a key in the attestation registry (`REGISTRY` in `packages/policy/src/pipeline.ts`). `registry.transfer/1` is in that registry. `credentialType` is `ENG/ATTESTER/REGISTRY`.
 
 `attestationWindows` maps `registry.transfer/1` to `shipBy`, so a transfer posted after the deadline is late.
 
-A type that is not in the registry fails on the field: `deliveryProof.statementType: "unknown.thing/1" is not in the registry`. A slot that is a party on the template fails as `deliveryProof.attester: "counterparty" is not an attester slot`. Those are the same slot and type rules as V18, plus membership in the registry.
+A type that is not in the registry fails on the field: `deliveryProof.statementType: "unknown.thing/1" is not in the registry`. A slot outside `DELIVERY_ATTESTER_SLOTS` fails on the field: `deliveryProof.attester: "notaslot" is not an attester slot`. A slot that is a party on the template fails the same way.
 
 ## Policy params
 
@@ -86,7 +92,7 @@ npm run validate-template templates/asset-transfer@1.json
 
 The process exits 0. A failure exits non-zero. Each authoring error names the field, for example `roles.arbiter.weight: expected 4, got 5`.
 
-The same command accepts `marketplace-escrow@1`, `procurement@1`, `job-escrow@1`, `asset-transfer@1`, and `shopping@1`. `hotel@1` and `hotel@2` are in `templates/` and do not pass this profile: `hotel@1` is not 3/3/4/2 with quorum 7 and books 9 Tickets; `hotel@2` is 3/3/4/2 with quorum 7 and books 109 Tickets.
+The same command accepts `marketplace-escrow@1`, `procurement@1`, `job-escrow@1`, `asset-transfer@1`, and `shopping@1`. `hotel@1` and `hotel@2` stay in `templates/` and fail `validate-template`. They are frozen legacy templates that predate these authoring rules. `hotel@1` is not 3/3/4/2 with quorum 7 and books 9 Tickets. `hotel@2` is 3/3/4/2 with quorum 7 and books 109 Tickets. `npm run validate-templates` still accepts them under V1–V18.
 
 ## Trust disclosures
 

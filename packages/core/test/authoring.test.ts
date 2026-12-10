@@ -36,12 +36,27 @@ describe('template authoring profile', () => {
     expect(found).toContain('attestationWindows.unknown.thing/1: "unknown.thing/1" is not in the registry')
   })
 
+  it('rejects an escrow relabelled as an owner wallet', () => {
+    const found = messages(load('owner-wallet-escrow.json'))
+    expect(found).toContain('roles.principal.weight: expected the owner weight to meet quorum 7 alone, got 3')
+    expect(found).toContain('roles.counterparty.kind: owner-wallet must not include a counterparty')
+    expect(found).toContain('roles.arbiter.kind: owner-wallet must not include an arbiter')
+    expect(found).toContain('roles.cosigner: winning set {counterparty, arbiter} does not include the owner and does not include the cosigner')
+  })
+
   it('rejects an attester slot that is a party, using the V18 rule', () => {
     const t = load('unknown-statement.json')
     t.deliveryProof!.attester = 'counterparty'
     t.deliveryProof!.statementType = 'registry.transfer/1'
     t.attestationWindows = { 'registry.transfer/1': 'shipBy' }
     expect(messages(t)).toContain('deliveryProof.attester: "counterparty" is not an attester slot')
+  })
+
+  it('rejects an unknown attester slot and nothing else', () => {
+    const found = messages(load('unknown-attester.json'))
+    expect(found.length).toBeGreaterThan(0)
+    expect(found.every((message) => message.includes('deliveryProof.attester'))).toBe(true)
+    expect(found).toContain('deliveryProof.attester: "notaslot" is not an attester slot')
   })
 
   it('passes the five shipped templates, and owner-wallet is the weight override', () => {

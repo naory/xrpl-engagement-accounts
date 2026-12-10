@@ -64,7 +64,7 @@ Removing or expiring the credential does not take an arbiter off a SignerList th
 
 ## Authoring a template
 
-A platform writes a template by following [Template authoring](template-authoring.md). `npm run validate-template` runs `validateTemplate` on that one file (`validateTemplate` (`packages/core/src/template.ts:190`)). An owner wallet is the declared exception to the 3/3/4/2 quorum-7 shape (`class` (`templates/shopping@1.json:3`)).
+A platform writes a template by following [Template authoring](template-authoring.md). `npm run validate-template` runs `validateTemplate` on that one file (`validateTemplate` (`packages/core/src/template.ts:192`)). An owner wallet is the declared exception to the 3/3/4/2 quorum-7 shape, and only when that class meets the owner-wallet invariants in the guide (`class` (`templates/shopping@1.json:3`)).
 
 ## Cost
 

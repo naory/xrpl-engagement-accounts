@@ -125,8 +125,10 @@ export interface ValidationOptions {
   /**
    * Platform authoring profile (`npm run validate-template`). Adds field-pointing checks
    * for schema, the 3/3/4/2 quorum-7 shape, zero Tickets, and registry membership.
-   * `class: "owner-wallet"` is the declared override for that shape. shopping@1 and
-   * procurement@1 already set it, so this profile does not require a new template field.
+   * `class: "owner-wallet"` is the declared override for that shape. It is not a bypass:
+   * the owner or principal must meet quorum alone, there is no counterparty or arbiter,
+   * and every other winning set includes the co-signer. shopping@1 and procurement@1
+   * already satisfy that, so this profile does not require a new template field.
    */
   authoring?: boolean
   /** Statement types from the attestation registry. Used when `authoring` is set. */
@@ -381,8 +383,9 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
   if (shipDeal && !proof) err('V18', 'timers shipBy and inspectBy need a deliveryProof (attester, statementType, credentialType)')
   if (proof && !shipDeal) err('V18', 'deliveryProof needs both shipBy and inspectBy timers')
   if (proof) {
-    if (typeof proof.attester !== 'string' || !/^[a-z][a-zA-Z0-9]*$/.test(proof.attester)) err('V18', `deliveryProof.attester ${JSON.stringify(proof.attester ?? null)} is not an attester slot name`)
+    if (!isAttesterSlotName(proof.attester)) err('V18', `deliveryProof.attester ${JSON.stringify(proof.attester ?? null)} is not an attester slot name`)
     else if (t.roles[proof.attester]) err('V18', `deliveryProof.attester ${proof.attester} is a role on this template; the delivery attester must not be a party`)
+    else if (!DELIVERY_ATTESTER_SLOTS.has(proof.attester)) err('V18', `deliveryProof.attester ${JSON.stringify(proof.attester)} is not an attester slot name`)
     if (typeof proof.statementType !== 'string' || !STATEMENT_TYPE.test(proof.statementType)) err('V18', `deliveryProof.statementType ${JSON.stringify(proof.statementType ?? null)} does not name a statement type (type/version)`)
     if (typeof proof.credentialType !== 'string' || !/^ENG\/ATTESTER\/[A-Z][A-Z0-9_]*$/.test(proof.credentialType)) err('V18', `deliveryProof.credentialType ${JSON.stringify(proof.credentialType ?? null)} is not an ENG/ATTESTER/<KIND> Credential type`)
     const graded = proof.passField !== undefined || proof.passValue !== undefined || proof.onFail !== undefined
@@ -411,13 +414,25 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
 
   if (t.class === 'escrow' && !arbiters.length) warnings.push({ id: 'W1', message: 'escrow template without an arbiter role' })
 
-  if (opts.authoring) authoringProfile(t, tickets, opts.registry, err)
+  if (opts.authoring) authoringProfile(t, tickets, mws, opts.registry, err)
 
   return { ok: errors.length === 0, errors, warnings, disclosures, minimalWinningSets: mws, ticketsNeeded: tickets, reserveDrops: reserve }
 }
 
 const AUTHORING_WEIGHTS: Record<string, number> = { principal: 3, counterparty: 3, arbiter: 4, cosigner: 2 }
-const ATTESTER_SLOT = /^[a-z][a-zA-Z0-9]*$/
+const ATTESTER_SLOT_NAME = /^[a-z][a-zA-Z0-9]*$/
+
+/**
+ * Delivery-proof attester slots. V18 and the authoring profile both read this set.
+ * The names are the slots the shipped proofs declare: marketplace `shipping`,
+ * job-escrow `verifier`, asset-transfer `registry`.
+ */
+export const DELIVERY_ATTESTER_SLOTS: ReadonlySet<string> = new Set(['shipping', 'verifier', 'registry'])
+
+/** Shape of an attester slot name, before membership in {@link DELIVERY_ATTESTER_SLOTS}. */
+export function isAttesterSlotName(name: unknown): name is string {
+  return typeof name === 'string' && ATTESTER_SLOT_NAME.test(name)
+}
 
 /** Field-pointing schema errors. A failure here skips the rest of the authoring profile. */
 function authoringSchema(t: Template): Finding[] {
@@ -456,10 +471,11 @@ function authoringSchema(t: Template): Finding[] {
 
 /**
  * Platform checks on top of V1–V18. `class: "owner-wallet"` opts out of the 3/3/4/2 quorum-7
- * shape. That is how shopping@1 and procurement@1 are recognized, without a new field.
+ * shape and is checked against the owner-wallet invariants instead.
  */
-function authoringProfile(t: Template, tickets: number, registry: readonly string[] | undefined, err: (id: string, message: string) => void): void {
-  if (t.class !== 'owner-wallet') {
+function authoringProfile(t: Template, tickets: number, winning: string[][], registry: readonly string[] | undefined, err: (id: string, message: string) => void): void {
+  if (t.class === 'owner-wallet') authoringOwnerWallet(t, winning, err)
+  else {
     if (t.quorum !== 7) err('A2', `quorum: expected 7, got ${JSON.stringify(t.quorum)}`)
     const byKind = new Map<string, string[]>()
     for (const [name, role] of Object.entries(t.roles)) {
@@ -486,7 +502,7 @@ function authoringProfile(t: Template, tickets: number, registry: readonly strin
   const proof = t.deliveryProof
   if (proof) {
     const slot = proof.attester
-    if (typeof slot !== 'string' || !ATTESTER_SLOT.test(slot) || t.roles[slot]) {
+    if (!isAttesterSlotName(slot) || t.roles[slot] || !DELIVERY_ATTESTER_SLOTS.has(slot)) {
       err('A4', `deliveryProof.attester: ${JSON.stringify(slot ?? null)} is not an attester slot`)
     }
     if (typeof proof.statementType !== 'string' || !known.has(proof.statementType)) {
@@ -496,5 +512,27 @@ function authoringProfile(t: Template, tickets: number, registry: readonly strin
   for (const key of Object.keys(t.attestationWindows ?? {})) {
     const type = key.split('#')[0]
     if (!known.has(type)) err('A4', `attestationWindows.${key}: ${JSON.stringify(type)} is not in the registry`)
+  }
+}
+
+/** `class: "owner-wallet"` still has a shape. shopping@1 and procurement@1 match it. */
+function authoringOwnerWallet(t: Template, winning: string[][], err: (id: string, message: string) => void): void {
+  const owners = Object.entries(t.roles).filter(([, role]) => role.kind === 'owner' || role.kind === 'principal')
+  if (owners.length !== 1) err('A2', `roles: expected exactly one owner or principal role, got ${owners.length}`)
+  else {
+    const [name, role] = owners[0]
+    if (role.weight < t.quorum) err('A2', `roles.${name}.weight: expected the owner weight to meet quorum ${t.quorum} alone, got ${role.weight}`)
+  }
+  for (const [name, role] of Object.entries(t.roles)) {
+    if (role.kind === 'counterparty' || role.kind === 'arbiter') {
+      const article = role.kind === 'arbiter' ? 'an' : 'a'
+      err('A2', `roles.${name}.kind: owner-wallet must not include ${article} ${role.kind}`)
+    }
+  }
+  const ownerNames = new Set(owners.map(([name]) => name))
+  const cosigners = new Set(Object.entries(t.roles).filter(([, role]) => role.kind === 'cosigner').map(([name]) => name))
+  for (const set of winning) {
+    if (set.some((role) => ownerNames.has(role))) continue
+    if (!set.some((role) => cosigners.has(role))) err('A2', `roles.cosigner: winning set {${set.join(', ')}} does not include the owner and does not include the cosigner`)
   }
 }

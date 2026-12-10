@@ -1,4 +1,4 @@
-// deliveryProof is read from the template. A courier slot and shipping.delivered/1 stand in for
+// deliveryProof is read from the template. A verifier slot and shipping.delivered/1 stand in for
 // shipping / shipping.shipped/1. The marketplace policy still looks for shipping.shipped/1, so the
 // arbiter cases keep that statement too and only retarget the proof the engine checks.
 import fs from 'node:fs'
@@ -22,7 +22,7 @@ const ENG = 'eng_delivery_proof'
 const OPEN = '2026-11-01T00:00:00Z'
 const SHIP_BY = '2026-11-04T00:00:00Z'
 const INSPECT_BY = '2026-11-11T00:00:00Z'
-const PROOF = { attester: 'courier', statementType: 'shipping.delivered/1', credentialType: 'ENG/ATTESTER/COURIER' }
+const PROOF = { attester: 'verifier', statementType: 'shipping.delivered/1', credentialType: 'ENG/ATTESTER/COURIER' }
 
 function courierTemplate(windows: Record<string, string>): Template {
   const t = structuredClone(shipped)
@@ -119,8 +119,8 @@ describe('deliveryProof is read from the template', () => {
 
   it('requires the declared slot and the declared Credential type', async () => {
     const { svc } = service(proofOnly(), OPEN)
-    const missing = record({ courier: { accounts: [], kind: 'COURIER', types: ['shipping.delivered/1'] } })
-    await expect(svc.register(missing, mandate())).rejects.toThrow(/INVALID_TERMS: record.attesters.courier.accounts/)
+    const missing = record({ verifier: { accounts: [], kind: 'COURIER', types: ['shipping.delivered/1'] } })
+    await expect(svc.register(missing, mandate())).rejects.toThrow(/INVALID_TERMS: record.attesters.verifier.accounts/)
 
     const early = snap(OPEN)
     const cred = early.credentials.find((c) => c.type === 'ENG/ATTESTER/COURIER')!
@@ -129,7 +129,7 @@ describe('deliveryProof is read from the template', () => {
       signer: localSigner(W.cosigner), source: new FixtureLedgerSource(early),
       templates: [proofOnly()], policies: [baseline12, policy],
     })
-    await expect(expired.register(record({ courier: courierTerms }), mandate())).rejects.toThrow(/INVALID_TERMS: ENG\/ATTESTER\/COURIER credential/)
+    await expect(expired.register(record({ verifier: courierTerms }), mandate())).rejects.toThrow(/INVALID_TERMS: ENG\/ATTESTER\/COURIER credential/)
 
     // A shipping Credential on the same account is not the declared type, so its expiry is ignored.
     const shippingCred = snap(OPEN, [
@@ -139,28 +139,28 @@ describe('deliveryProof is read from the template', () => {
       signer: localSigner(W.cosigner), source: new FixtureLedgerSource(shippingCred),
       templates: [proofOnly()], policies: [baseline12, policy],
     })
-    await expect(ignored.register(record({ courier: courierTerms }), mandate())).resolves.toMatchObject({ ok: true })
+    await expect(ignored.register(record({ verifier: courierTerms }), mandate())).resolves.toMatchObject({ ok: true })
   })
 
   it('receipts the declared type once, after open, and does not treat shipping.shipped/1 as that proof', async () => {
     const early = service(proofOnly(), '2026-10-31T23:00:00Z')
-    await early.svc.register(record({ courier: courierTerms, shipping: carrierTerms }), mandate())
+    await early.svc.register(record({ verifier: courierTerms, shipping: carrierTerms }), mandate())
     await expect(early.svc.ingest(ENG, stmt(courier, 'shipping.delivered/1', '2026-10-31T22:59:00Z', 'dp-early'))).rejects.toThrow(/TOO_EARLY/)
 
     const { svc } = service(proofOnly(), '2026-11-02T12:00:00Z')
-    await svc.register(record({ courier: courierTerms, shipping: carrierTerms }), mandate())
+    await svc.register(record({ verifier: courierTerms, shipping: carrierTerms }), mandate())
     await svc.ingest(ENG, stmt(courier, 'shipping.delivered/1', '2026-11-02T11:59:00Z', 'dp-1'))
     await expect(svc.ingest(ENG, stmt(courier, 'shipping.delivered/1', '2026-11-02T11:59:30Z', 'dp-2'))).rejects.toThrow(/ALREADY_SHIPPED/)
     await expect(svc.ingest(ENG, stmt(courier, 'shipping.shipped/1', '2026-11-02T11:59:00Z', 'dp-ship'))).rejects.toThrow(/TYPE_NOT_ALLOWED/)
 
     const seller = service(proofOnly(), '2026-11-02T12:00:00Z')
-    await seller.svc.register(record({ courier: courierTerms }), mandate())
+    await seller.svc.register(record({ verifier: courierTerms }), mandate())
     await expect(seller.svc.ingest(ENG, stmt(W.atlas, 'shipping.delivered/1', '2026-11-02T11:59:00Z', 'dp-seller'))).rejects.toThrow(/SELF_ATTESTED/)
   })
 
   it('a timeout counts only the declared statement as delivered', async () => {
     const decoy = service(proofOnly(), '2026-11-02T12:00:00Z')
-    await decoy.svc.register(record({ courier: courierTerms, shipping: carrierTerms }), mandate())
+    await decoy.svc.register(record({ verifier: courierTerms, shipping: carrierTerms }), mandate())
     await decoy.svc.ingest(ENG, stmt(carrier, 'shipping.shipped/1', '2026-11-02T11:59:00Z', 'dp-decoy-ship'))
     decoy.source.snap = snap('2026-11-11T00:00:01Z')
     const refund = await decoy.svc.timeouts(ENG)
@@ -168,7 +168,7 @@ describe('deliveryProof is read from the template', () => {
     expect(refund?.facts.shipped).toBe(false)
 
     const proved = service(proofOnly(), '2026-11-02T12:00:00Z')
-    await proved.svc.register(record({ courier: courierTerms }), mandate())
+    await proved.svc.register(record({ verifier: courierTerms }), mandate())
     await proved.svc.ingest(ENG, stmt(courier, 'shipping.delivered/1', '2026-11-02T11:59:00Z', 'dp-proved'))
     proved.source.snap = snap('2026-11-11T00:00:01Z')
     const release = await proved.svc.timeouts(ENG)
@@ -183,7 +183,7 @@ describe('deliveryProof is read from the template', () => {
       'party.dispute/1': 'inspectBy',
     })
     const { svc, source } = service(both, '2026-11-02T12:00:00Z')
-    await svc.register(record({ courier: courierTerms, shipping: carrierTerms }), mandate())
+    await svc.register(record({ verifier: courierTerms, shipping: carrierTerms }), mandate())
     await svc.ingest(ENG, stmt(carrier, 'shipping.shipped/1', '2026-11-02T11:59:00Z', 'dp-arb-ship'))
     await svc.ingest(ENG, stmt(courier, 'shipping.delivered/1', '2026-11-02T11:59:00Z', 'dp-arb-hand'))
     source.snap = snap('2026-11-11T00:00:01Z')
