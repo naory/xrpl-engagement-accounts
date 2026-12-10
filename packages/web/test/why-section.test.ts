@@ -40,7 +40,8 @@ describe('why page', () => {
     expect(why).toContain('id="navDemo" href="demo.html"')
     expect(why).toContain('id="future-on-ledger-policy"')
     expect(why).toContain('Future: on-ledger policy')
-    expect(why).toContain('A policy check still runs before every spend.')
+    expect(why).toContain('The policy check runs before every co-signed spend.')
+    expect(why).not.toContain('A policy check still runs before every spend.')
     expect(why).toContain("This holds for today's design. On-ledger policy logic would add custom-code risk.")
     expect(why).toContain('None: native XRPL features only')
     expect(why).toContain('<section class="why" id="why"')
@@ -106,7 +107,8 @@ describe('why page', () => {
     const paras = [...block![1].matchAll(/<p class="why-note"[^>]*>([\s\S]*?)<\/p>/g)].map((m) => m[1])
     expect(paras.length).toBeGreaterThan(0)
     expect(plain(paras.join('\n\n'))).toBe(plain(md![1]))
-    expect(plain(md![1])).toContain('A policy check still runs before every spend.')
+    expect(plain(md![1])).toContain('The policy check runs before every co-signed spend. For dispute.* and default.* outcomes it runs only inside the arbiter\'s timeout check.')
+    expect(plain(md![1])).not.toContain('A policy check still runs before every spend.')
   })
 
   it('puts the theme-boot script in the head of the served page', () => {

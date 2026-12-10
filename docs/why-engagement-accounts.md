@@ -71,7 +71,7 @@ Figures assume today's network reserves (1 XRP base, 0.2 XRP per owned object), 
 
 Today, the policy co-signer enforces the mandate off-ledger and must be online to co-sign. The XRP Ledger enforces the signer quorum. A normal close waits on that co-signature.
 
-The next step, once XRPL has programmability, is to move those mandate checks onto the account itself. SmartEscrow and the WASM VM (XLS-100 and XLS-102) and XLS-101 smart contracts are still in development or draft and are not on mainnet. The plan is to put the budget caps, the payee allowlist, the per-payment limits, and the time windows on the account, so the ledger rejects a non-compliant payment before it goes through and the co-signer leaves the hot path. A policy check still runs before every spend. It runs before every co-signed spend. For dispute.* and default.* outcomes it runs only inside the arbiter's timeout check.
+The next step, once XRPL has programmability, is to move those mandate checks onto the account itself. SmartEscrow and the WASM VM (XLS-100 and XLS-102) and XLS-101 smart contracts are still in development or draft and are not on mainnet. The plan is to put the budget caps, the payee allowlist, the per-payment limits, and the time windows on the account, so the ledger rejects a non-compliant payment before it goes through and the co-signer leaves the hot path. The policy check runs before every co-signed spend. For dispute.* and default.* outcomes it runs only inside the arbiter's timeout check.
 
 Delivery facts still arrive as signed attestations, and dispute rulings stay with the arbiter. Xahau Hooks already show this pattern, but the project stays on XRPL for RLUSD, AccountDelete, and Batch close.
 
@@ -84,7 +84,7 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 **Status: verified on XRPL Testnet, 23/23.** On a missed deadline, the arbiter plus either party can sign live, and the payout still goes to the winner. On a dispute, the arbiter plus the party the ruling favors can sign. This is the deal the Clip 3 script walks through.
 
 - **Deal shape:** A buyer's agent buys an item from a seller. The full price is locked in the engagement account at open, under a signed buyer mandate that names the seller and a maximum amount.
-- **Roles and attester:** buyer agent, seller, a **carrier** named at open as the shipment attester, the policy co-signer, and an accredited arbiter. The platform picks the attesters. The buyer does not agree to that list.
+- **Roles and attester:** buyer agent, seller, a **carrier** named at open as the shipment attester, the policy co-signer, and an accredited arbiter.
 - **Deadlines and outcomes:**
   - *Confirm:* the buyer confirms receipt. The seller is paid the price minus the service fee, and any surplus goes back to the buyer. Buyer, seller and co-signer sign together.
   - *`shipBy` missed:* there is no receipted shipment, so the whole balance is swept back to the buyer. The arbiter signs that default with either party.
@@ -97,7 +97,7 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 **Status: built as `job-escrow@1`. A named verifier's inspection certificate releases payment.**
 
 - **Deal shape:** One job or bounty. The client funds the price.
-- **Roles and attester:** client, provider, co-signer, arbiter. A named verifier posts `inspection.certificate/1`. The platform picks the attesters. The buyer does not agree to that list.
+- **Roles and attester:** client, provider, co-signer, arbiter. A named verifier posts `inspection.certificate/1`.
 - **Deadlines and outcomes:** `result: pass` pays the provider the price less the fee. Any other result blocks automatic release. A missed delivery refunds the client.
 - **Why an Engagement Account wins:** the certificate is the fact that releases payment, and the client's funds are locked before that check.
 
@@ -133,7 +133,7 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 **Status: built as `asset-transfer@1`, with no holdback. A second engagement for a holdback is not in this tree.**
 
 - **Deal shape:** A high-value transfer, such as a domain, a dataset, a code repository or IP, or an enterprise license, where the handover takes hours or days.
-- **Roles and attester:** buyer, seller, co-signer, arbiter. **Registrar, WHOIS or registry records, or an organization-transfer record** serve as proof. The platform picks the attesters. The buyer does not agree to that list.
+- **Roles and attester:** buyer, seller, co-signer, arbiter. **Registrar, WHOIS or registry records, or an organization-transfer record** serve as proof.
 - **Deadlines and outcomes:** a transfer-by deadline. A missed transfer refunds the buyer, and a confirmed transfer releases payment. An optional holdback runs as a second engagement opened at the same time.
 - **Why an Engagement Account wins:** fraud risk is high and proof of transfer is clean and external; neither side goes first on trust, and a contested transfer has a clear route to the arbiter.
 

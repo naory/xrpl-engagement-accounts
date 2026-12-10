@@ -44,7 +44,7 @@
 | D4 | **An attester credential is not required.** A Credential of type `ENG/ATTESTER/<KIND>` may be present. Shipped slots use expiry-if-present: if one exists and expires before `inspectBy`, register refuses. No shipped slot sets `credential: "required"` | Nothing in this repository issues that credential. A missing credential is accepted | Requiring a credential before a statement counts |
 | D5 | **Trust time = anchor time.** Key validity is checked at the receipt ledger. A delivery-proof credential, when one is present, is read at register for expiry only | An attester can't backdate its way around a revoked key. A credential is not required. Declared timestamps are only claims | Trusting an `issuedLedger` field (backdating) |
 | D6 | **Two anchoring modes:** `memo` (hash in a transaction memo, cheap, Stage 0) and `credential` (an on-ledger projection as a Credential on the engagement account, readable by Smart Escrows later) | Memo anchoring gives existence-by-time cheaply. Credential projection makes the fact a **ledger object**, which is what WASM finish functions can read | Requiring credentials always (reserve cost per fact); no anchoring (no trustworthy time) |
-| D7 | **Attesters are deal terms:** the platform names the attesters on the engagement record. The open memo is `<id>\|template=<template>`. It does not hash the attester list | The buyer does not agree to that list. The record is immutable after register, so those accounts are not swapped mid-deal | Global "any attester of that kind" (lets one party shop for a friendly attester) |
+| D7 | **Attesters are deal terms:** the platform names the attesters on the engagement record. The open memo is `<id>\|template=<template>`. It does not hash the attester list | The platform picks the attesters. The buyer does not agree to that list. The record is immutable after register, so those accounts are not swapped mid-deal | Global "any attester of that kind" (lets one party shop for a friendly attester) |
 | D8 | **Self-attestation policy per claim type:** `never`, `corroborate` (accepted from a party only alongside an independent statement), or `always` | A party saying something that helps itself ("I shipped") needs corroboration. A party binding itself ("booking confirmed at this price") doesn't | Banning party statements (loses confirmations and invoices) |
 | D9 | **Fail-closed conflict handling:** contradictory valid attestations make the policy stage `REFUSE` with a `CONFLICT` reason, which routes the case to the arbiter | Deterministic. The co-signer never picks a winner among facts | Precedence heuristics in the co-signer |
 | D10 | **PII only as salted hashes** in claims (salt from the engagement record). Raw evidence lives off-ledger under access control | Facts stay checkable by parties without becoming public or linkable across deals | Plain hashes (dictionary attacks on postcodes and names) |
@@ -145,7 +145,7 @@ Multisig attester accounts (e.g. an inspection panel) aren't supported in v1. A 
 
 **Validity rule for an attester credential:** none is required. When a delivery-proof credential is present, register refuses it if it expires before `inspectBy`. An accreditor revokes with `CredentialDelete`. This repository submits no `CredentialDelete`. A receipt already stored stands: the ledger can't un-pay. Revocation *for cause* can additionally be published as a statement of type `registry.revocation/1` listing tainted attestation ids, which the arbiter can use in later disputes.
 
-**Which attesters a deal accepts** (D7). The platform writes an `attesters` block on the engagement record. That block is not hashed into the open memo. The buyer does not agree to the list:
+**Which attesters a deal accepts** (D7). The platform writes an `attesters` block on the engagement record. That block is not hashed into the open memo:
 
 ```json
 "attesters": {
@@ -155,7 +155,7 @@ Multisig attester accounts (e.g. an inspection panel) aren't supported in v1. A 
 }
 ```
 
-A slot names **specific accounts**. The platform chooses them. The buyer does not agree to the list. The record is not amended in v1.
+A slot names **specific accounts**. The record is not amended in v1.
 
 ---
 
