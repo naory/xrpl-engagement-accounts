@@ -6,7 +6,7 @@ Which use cases from the [catalog](use-cases/catalog.md) the project supports, a
 
 **Research: designed and tested on Testnet, not maintained for production or new features.**
 
-Research applies to: hotel (hotel@2, catalog R1).
+Research applies to: hotel (hotel@2, catalog R1). Hotel is frozen until after t54.
 
 The Hotel stay scenario in `packages/web` carries the same label. **Process rule: no new hotel features are merged.**
 
@@ -26,12 +26,17 @@ Known research issue: at the 14-night cap, `hotel@2` needs 109 Tickets and 23.2 
 
 | Card | Class | Tier | Status | Missing for the tier |
 |---|---|---|---|---|
+| **marketplace-escrow** Marketplace purchase | Escrow | **v1** | Built: `settlement-vault/marketplace-escrow@1`, policy, co-signer, live Testnet demo. Zero Tickets. | — |
 | **B1** Enterprise procurement agent | Owner wallet | **v1** | Built and live on Testnet: template, policy, co-signer, vectors; demo D1–D11 passed (11/11). x402 purchase via the settlement adapter, X1–X4 (4/4) ([walkthrough](demo/b1-procurement.md)) | — |
-| **R2** Personal shopping agent | Owner wallet | **v1** | Same class and engine as B1 | ✅ consumer policy (weekly cap + `merchant.category/1`), `owner-wallet/shopping@1` + `pol_shopping`, fixtures, 9 vectors |
-| **R1** Agent-booked hotel | Escrow | **v1** | `settlement-vault/hotel@2`, `pol_hotel@2.0.0` and the hotel@2 vectors are built. `HotelFlow` (`packages/cosigner/src/hotel/flow.ts`) runs confirm, check-in, settle, a conceded refund, the residual-sweep defaults, the chargeback-style defaults and the accreditation gate through the co-signer. `npm run demo:hotel` checks that path as H1–H17 (`packages/cosigner/demo/hotel-testnet.ts`). The asset in that script is a test IOU the script itself issues (`currencyHex('RLUSD')`), not Ripple's RLUSD. | Facilitator store, and the `open` and `amend` stage rules ([policy spec §15](spec/policy.md#15-reference-implementation)). No arbiter-service package; the demo's arbiter is a key the script holds. |
+| **job-escrow** One verified deliverable | Escrow | **v1** | Built: `settlement-vault/job-escrow@1`, policy, co-signer, live Testnet demo. No milestones. | — |
+| **asset-transfer** Registered asset, no holdback | Escrow | **v1** | Built: `settlement-vault/asset-transfer@1`, policy, co-signer, live Testnet demo. The seller cannot post `registry.transfer/1`. | — |
+| **R2** Personal shopping agent | Owner wallet | **v1** | Built: `owner-wallet/shopping@1` (owner 2, agent 1, co-signer 1, quorum 2, zero Tickets), weekly cap, `merchant.category/1`, live Testnet demo | — |
+| **R1** Agent-booked hotel | Escrow | **Research** | Frozen until after t54. `hotel@2` was designed and run on Testnet. No new hotel features are merged. | — |
+| **Metered** Cloud, GPU and API commitments | — | — | Paper only: design docs, no code ([why engagement accounts](why-engagement-accounts.md), use case 4) | — |
+| **B2B** Cross-border trade and supplier invoices | — | — | Paper only: design docs, no code ([why engagement accounts](why-engagement-accounts.md), use case 3) | — |
 | **R6** Refundable pre-order deposit | Escrow | **v1** | Hotel-shaped: refund / apply / forfeit defaults | Template + policy (`production.started/1` corroborated, delivery events), vectors. Fixed terms only (no amendments) |
 | **R3** Second-hand purchase (P2P) | Escrow | v1.1 | — | Accredited carrier attester (`shipping.delivered/1`), inspection-window timer anchored on delivery (attestations §6) |
-| **B8** Digital asset sale with holdback | Escrow ×2 | v1.1 | — | Two engagements opened in one Batch, registry attester (`registry.transfer/1`) |
+| **B8** Digital asset sale with holdback | Escrow ×2 | v1.1 | The no-holdback sale is built (`asset-transfer@1`) | Holdback as a second engagement opened in one Batch |
 | R4 Home renovation milestones | Escrow | v2 | — | E1 tranches, E3 amendments, inspector attester |
 | R5 Rental security deposit | Escrow | v2 | Backup-arbiter weights validated (V11, E4 vector) | E4 default refresh, E11 licensed deposit scheme |
 | R7 Group trip kitty | Group-owned | v2 | — | Group class policy, E7 scale limits |

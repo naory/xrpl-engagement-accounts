@@ -93,7 +93,7 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 
 ### Use Case 2: SLA-backed agent jobs (compute, data, audits, research)
 
-**Status: roadmap template.**
+**Status: built as `job-escrow@1` for one deliverable. No milestones.**
 
 - **Deal shape:** A buyer's agent hires a specialist agent or vendor for a batch job, such as a dataset build, a model evaluation, a code audit or a research report.
 - **Roles and attester:** buyer agent, provider, co-signer, arbiter. The attester is a **verifier** that signs an artifact hash, an automated test or eval-suite result, or an acceptance check.
@@ -102,7 +102,7 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 
 ### Use Case 3: B2B cross-border trade and supplier invoices (a programmable letter of credit)
 
-**Status: roadmap template.**
+**Status: paper only. Design docs, no code.**
 
 - **Deal shape:** A procurement agent locks RLUSD against a supplier order or invoice.
 - **Roles and attester:** importer, exporter, co-signer, arbiter. Attesters are a **carrier** (bill of lading), **customs clearance**, or an **inspection firm**.
@@ -111,7 +111,7 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 
 ### Use Case 4: Metered cloud, GPU and API commitments with SLA rebates
 
-**Status: roadmap template, made practical by live signing.**
+**Status: paper only. Design docs, no code.**
 
 - **Deal shape:** An agent pre-funds a monthly compute, GPU or API commitment.
 - **Roles and attester:** buyer agent, provider, co-signer, arbiter. Independent **metering and uptime monitors** act as attesters.
@@ -120,7 +120,7 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 
 ### Use Case 5: Software bounties, security audits and contractor milestones
 
-**Status: roadmap template.**
+**Status: built for one deliverable (`job-escrow@1`). Staged milestones have no template.**
 
 - **Deal shape:** Funding a dev shop, an auditor or a coding agent against defined deliverables.
 - **Roles and attester:** client, contractor, co-signer, and a **technical arbiter**. Evidence comes from **Git and CI**: a merged pull request, a passing pipeline, or a signed audit report.
@@ -129,7 +129,7 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 
 ### Use Case 6: Digital asset, domain and enterprise license transfers
 
-**Status: roadmap template.**
+**Status: built as `asset-transfer@1`, with no holdback. A second engagement for a holdback is not in this tree.**
 
 - **Deal shape:** A high-value transfer, such as a domain, a dataset, a code repository or IP, or an enterprise license, where the handover takes hours or days.
 - **Roles and attester:** buyer, seller, co-signer, arbiter. **Registrar, WHOIS or registry records, or an organization-transfer record** serve as proof.
