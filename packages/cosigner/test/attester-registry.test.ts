@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
-  attesterSlotAllowsParty, documentHash, loadAttesterRegistry, localSigner, signStatement, validateTemplate,
+  attesterSlotAllowsParty, checkAttesterStatement, documentHash, loadAttesterRegistry, localSigner, signStatement, validateTemplate,
   type AttesterRegistry, type AttesterSlot, type Statement, type Template,
 } from '@eng/core'
 import { CosignerService, FixtureLedgerSource, MemoryStateStore } from '@eng/cosigner'
@@ -220,6 +220,21 @@ describe('mayBeParty', () => {
   })
 })
 
+describe('a party named in a gate slot keeps its party statements', () => {
+  it('accepts the principal\'s mandate and dispute type when the principal is also the approver', async () => {
+    const rec = record({ attesters: { ...record().attesters, approver: { accounts: [W.dana.address] } } })
+    const { svc } = service('2026-11-02T12:00:00Z')
+    await expect(svc.register(rec, mandate())).resolves.toMatchObject({ ok: true })
+    const result = verifyStatements([mandate()], rec, snap('2026-11-02T12:00:00Z'), undefined, undefined, shipped, template)
+    expect(result.rejected).toEqual([])
+    expect(result.verified.map((v) => v.statement.type)).toEqual(['party.mandate/1'])
+    expect(checkAttesterStatement(rec, template, shipped, W.dana.address, 'party.dispute/1')).toEqual({ ok: true })
+    // Still held to its slot for attester types: the principal cannot post the delivery proof or classify.
+    expect(checkAttesterStatement(rec, template, shipped, W.dana.address, 'shipping.shipped/1')).toMatchObject({ ok: false, code: 'TYPE_NOT_ALLOWED' })
+    expect(checkAttesterStatement(rec, template, shipped, W.dana.address, 'merchant.category/1')).toMatchObject({ ok: false, code: 'TYPE_NOT_ALLOWED' })
+  })
+})
+
 describe('R1 register', () => {
   it('refuses a duplicate, a bad address, a party, the fee account and deleteTo', async () => {
     const { svc } = service(OPEN)
@@ -393,6 +408,45 @@ describe('R5 arbiter check 5', () => {
       attesters: shipped, attesterDeny: [carrier.address],
     })
     expect(denied).toEqual({ ok: false, check: 5, reason: `NOT_A_PARTY: ${carrier.address}` })
+  })
+})
+
+describe('R5 arbiter check 5 after the proof was receipted', () => {
+  async function receipted(proofSigner = carrier) {
+    const { svc, source } = service('2026-11-02T12:00:00Z', {
+      snap: snap('2026-11-02T12:00:00Z', { accounts: { [carrier.address]: { exists: true, masterDisabled: false, regularKey: null } } }),
+    })
+    await svc.register(record(), mandate())
+    await svc.ingest(ENG, ship(proofSigner, 'r5-after', carrier.address))
+    return { svc, source }
+  }
+
+  it('still accepts a master-signed proof after the carrier disables its master key and sets a RegularKey', async () => {
+    const { svc, source } = await receipted()
+    source.snap = snap('2026-11-11T00:00:01Z', {
+      accounts: { [carrier.address]: { exists: true, masterDisabled: true, regularKey: clerk.address } },
+    })
+    const proposed = await svc.proposeTimeout(ENG, 'default.release')
+    expect(proposed.decision).toBe('SIGN')
+    await expect(svc.verifyTimeout(ENG, {
+      outcome: 'default.release', tx: proposed.proposal!.txJson, builtAtLedger: proposed.proposal!.builtAtLedger,
+      statements: svc.statements(ENG), partyAccount: W.atlas.address,
+    })).resolves.toEqual({ ok: true })
+  })
+
+  it('applies the deny list forward-only: a proof receipted before the listing still counts', async () => {
+    const { svc, source } = await receipted()
+    source.snap = snap('2026-11-11T00:00:01Z', { accounts: { [carrier.address]: { exists: true, masterDisabled: false, regularKey: null } } })
+    const proposed = await svc.proposeTimeout(ENG, 'default.release')
+    const [proof] = svc.statements(ENG).filter((s) => s.type === 'shipping.shipped/1')
+    const input = {
+      outcome: 'default.release' as const, record: svc.engagement(ENG)!, template, layers: [baseline, policy],
+      ledger: source.snap, tx: proposed.proposal!.txJson, builtAtLedger: proposed.proposal!.builtAtLedger,
+      statements: svc.statements(ENG), partyAccount: W.atlas.address, attesters: shipped, attesterDeny: [carrier.address],
+    }
+    const anchor = { receivedAt: '2026-11-02T12:00:00Z', attesterIsParty: false, signerPublicKey: proof.proof!.publicKey, type: proof.type }
+    expect(verifyArbiterTimeout({ ...input, receipted: new Map([[proof.id, anchor]]) })).toEqual({ ok: true })
+    expect(verifyArbiterTimeout(input)).toEqual({ ok: false, check: 5, reason: `NOT_A_PARTY: ${carrier.address}` })
   })
 })
 

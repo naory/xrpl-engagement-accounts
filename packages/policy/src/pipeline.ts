@@ -1,7 +1,7 @@
 // Statement verification pipeline (docs/spec/attestations.md §10.1). Deterministic at the pinned
 // ledger. M1 scope: steps 1–3 and 5–12; anchoring (step 4) is recorded as "unanchored → evaluation
 // ledger is the trust ledger", which is the spec's rule for statements without an anchor.
-import { accountKeyAuthorized, attesterSlotAllowsParty, effectiveAttesterTypes, verifyStatement, type AttesterRegistry, type AttesterTemplateView, type Statement } from '@eng/core'
+import { accountKeyAuthorized, attesterSlotAllowsParty, attesterTypeAllowed as registryTypeAllowed, verifyStatement, type AttesterRegistry, type AttesterTemplateView, type Statement } from '@eng/core'
 import type { EngagementRecord, LedgerSnapshot, StatementRejection } from './types.ts'
 
 export interface TypeMeta {
@@ -81,7 +81,7 @@ export interface ReceiptAnchor {
 /**
  * AttesterTerms type allowlist used when no attester registry is passed. An account named by no
  * entry is unrestricted here. An entry with no `types` allows every type. With a registry,
- * {@link effectiveAttesterTypes} is used instead: a missing list is the slot's statementTypes.
+ * {@link registryTypeAllowed} is used instead: a missing list is the slot's statementTypes.
  */
 export function attesterTypeAllowed(attesters: EngagementRecord['attesters'], account: string, type: string): boolean {
   const named = Object.values(attesters ?? {}).filter((t) => t.accounts?.includes(account))
@@ -117,11 +117,8 @@ export function verifyStatements(
     const v = verifyStatement(s)
     if (!v.ok) { reject(s, v.reason); continue }
     if (s.attester?.account) {
-      const allowed = attesterRegistry
-        ? effectiveAttesterTypes(eng, attesterRegistry, s.attester.account)
-        : undefined
       const typeOk = attesterRegistry
-        ? allowed == null || allowed.includes(s.type)
+        ? registryTypeAllowed(eng, attesterRegistry, s.attester.account, s.type)
         : attesterTypeAllowed(eng.attesters, s.attester.account, s.type)
       if (!typeOk) { reject(s, 'TYPE_NOT_ALLOWED'); continue }
     }

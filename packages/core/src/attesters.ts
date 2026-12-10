@@ -355,6 +355,20 @@ export function effectiveAttesterTypes(record: AttesterTermsRecord, registry: At
 }
 
 /**
+ * Whether a named account may sign this type. An account that is also a party of the deal (a gate slot with
+ * `mayBeParty` can name the owner or principal) is held to its slot types only for types some registry slot
+ * signs: its own party statements (`party.mandate/1`, `party.dispute/1`, ...) are not attester statements.
+ * True when no slot names the account.
+ */
+export function attesterTypeAllowed(record: AttesterTermsRecord, registry: AttesterRegistry, account: string, type: string): boolean {
+  const types = effectiveAttesterTypes(record, registry, account)
+  if (types == null || types.includes(type)) return true
+  const isParty = Object.values(record.parties ?? {}).includes(account)
+  if (!isParty) return false
+  return Object.values(registry.slots).every((slot) => !slot.statementTypes.includes(type))
+}
+
+/**
  * True when every slot that names this account and allows this type has `mayBeParty`,
  * and {@link mayBePartyAccount} accepts the account. A delivery slot never does.
  */
@@ -392,7 +406,6 @@ export function checkAttesterStatement(
     const accounts = stringList(record.attesters?.[slot]?.accounts) ?? []
     if (!accounts.includes(account)) return { ok: false, code: 'TYPE_NOT_ALLOWED', reason: `${type} is not in this attester's types` }
   }
-  const types = effectiveAttesterTypes(record, registry, account)
-  if (types && !types.includes(type)) return { ok: false, code: 'TYPE_NOT_ALLOWED', reason: `${type} is not in this attester's types` }
+  if (!attesterTypeAllowed(record, registry, account, type)) return { ok: false, code: 'TYPE_NOT_ALLOWED', reason: `${type} is not in this attester's types` }
   return { ok: true }
 }
