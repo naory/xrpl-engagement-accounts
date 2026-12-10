@@ -1,6 +1,7 @@
 // Engagement templates and their validator (docs/use-cases/hotel-booking.md §2, catalog §0, E4).
 // A template is a reusable deal shape: roles + weights + quorum + outcomes. The non-custodial claim
 // rests on these weights, so every template is checked against hard invariants before use.
+import { checkDeliveryProof, type AttesterRegistry } from './attesters.ts'
 
 export type TemplateClass = 'escrow' | 'owner-wallet' | 'group'
 export type RoleKind = 'principal' | 'counterparty' | 'arbiter' | 'cosigner' | 'owner' | 'agent' | 'member'
@@ -131,8 +132,13 @@ export interface ValidationOptions {
    * already satisfy that, so this profile does not require a new template field.
    */
   authoring?: boolean
-  /** Statement types from the attestation registry. Used when `authoring` is set. */
+  /** Statement types from the attestation registry. Used when `authoring` is set, and by V18 when an attester registry is loaded. */
   registry?: readonly string[]
+  /**
+   * Attester slots (`attesters/*.json`). The authoring profile's A4 check reads this.
+   * V18 reads it when `authoring` is not set, so `validate-templates` and `validate-template` agree.
+   */
+  attesterRegistry?: AttesterRegistry
 }
 
 export interface Finding { id: string; message: string }
@@ -394,6 +400,11 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
       if (proof.onFail !== 'dispute') err('V18', `deliveryProof.onFail ${JSON.stringify(proof.onFail ?? null)} must be "dispute" when a pass value is set`)
     }
     if (proof.onFail === 'dispute' && !t.dispute) err('V18', 'deliveryProof.onFail "dispute" needs a dispute block, so a failed proof has a ruling case')
+    // The authoring profile reports the same registry failure as A4. Reporting it here too would double the error.
+    if (opts.attesterRegistry && !opts.authoring && !(typeof proof.attester === 'string' && t.roles[proof.attester])) {
+      const found = checkDeliveryProof(proof, opts.attesterRegistry, opts.registry ?? [])
+      if (!found.ok) err('V18', found.message)
+    }
     // Ingest prefers a type#phase key over the bare type. Every matching entry has to close at
     // shipBy, or a late phase can be receipted after the refund is due and cancel it.
     if (shipDeal && typeof proof.statementType === 'string' && STATEMENT_TYPE.test(proof.statementType)) {
@@ -413,19 +424,12 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
 
   if (t.class === 'escrow' && !arbiters.length) warnings.push({ id: 'W1', message: 'escrow template without an arbiter role' })
 
-  if (opts.authoring) authoringProfile(t, tickets, mws, opts.registry, err)
+  if (opts.authoring) authoringProfile(t, tickets, mws, opts.registry, opts.attesterRegistry, err)
 
   return { ok: errors.length === 0, errors, warnings, disclosures, minimalWinningSets: mws, ticketsNeeded: tickets, reserveDrops: reserve }
 }
 
 const AUTHORING_WEIGHTS: Record<string, number> = { principal: 3, counterparty: 3, arbiter: 4, cosigner: 2 }
-const ATTESTER_SLOT_NAME = /^[a-z][a-zA-Z0-9]*$/
-
-/**
- * Attester slots the authoring profile accepts: marketplace `shipping`,
- * job-escrow `verifier`, asset-transfer `registry`. V18 does not read this set.
- */
-export const DELIVERY_ATTESTER_SLOTS: ReadonlySet<string> = new Set(['shipping', 'verifier', 'registry'])
 
 /** Field-pointing schema errors. A failure here skips the rest of the authoring profile. */
 function authoringSchema(t: Template): Finding[] {
@@ -480,7 +484,7 @@ function authoringSchema(t: Template): Finding[] {
  * Platform checks on top of V1–V18. `class: "owner-wallet"` opts out of the 3/3/4/2 quorum-7
  * shape and is checked against the owner-wallet invariants instead.
  */
-function authoringProfile(t: Template, tickets: number, winning: string[][], registry: readonly string[] | undefined, err: (id: string, message: string) => void): void {
+function authoringProfile(t: Template, tickets: number, winning: string[][], registry: readonly string[] | undefined, attesters: AttesterRegistry | undefined, err: (id: string, message: string) => void): void {
   if (t.class === 'owner-wallet') authoringOwnerWallet(t, winning, err)
   else {
     if (t.quorum !== 7) err('A2', `quorum: expected 7, got ${JSON.stringify(t.quorum)}`)
@@ -516,11 +520,13 @@ function authoringProfile(t: Template, tickets: number, winning: string[][], reg
   const proof = t.deliveryProof
   if (proof) {
     const slot = proof.attester
-    if (typeof slot !== 'string' || !ATTESTER_SLOT_NAME.test(slot) || t.roles[slot] || !DELIVERY_ATTESTER_SLOTS.has(slot)) {
+    if (typeof slot === 'string' && t.roles[slot]) {
+      err('A4', `deliveryProof.attester: ${JSON.stringify(slot)} is not an attester slot`)
+    } else if (!attesters) {
       err('A4', `deliveryProof.attester: ${JSON.stringify(slot ?? null)} is not an attester slot`)
-    }
-    if (typeof proof.statementType !== 'string' || !known.has(proof.statementType)) {
-      err('A4', `deliveryProof.statementType: ${JSON.stringify(proof.statementType ?? null)} is not in the registry`)
+    } else {
+      const found = checkDeliveryProof(proof, attesters, registry ?? [])
+      if (!found.ok) err('A4', found.message)
     }
   }
   for (const key of Object.keys(t.attestationWindows ?? {})) {

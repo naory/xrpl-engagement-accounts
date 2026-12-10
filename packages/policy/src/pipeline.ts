@@ -1,7 +1,7 @@
 // Statement verification pipeline (docs/spec/attestations.md §10.1). Deterministic at the pinned
 // ledger. M1 scope: steps 1–3 and 5–12; anchoring (step 4) is recorded as "unanchored → evaluation
 // ledger is the trust ledger", which is the spec's rule for statements without an anchor.
-import { verifyStatement, type Statement } from '@eng/core'
+import { accountKeyAuthorized, attesterSlotAllowsParty, attesterTypeAllowed as registryTypeAllowed, verifyStatement, type AttesterRegistry, type AttesterTemplateView, type Statement } from '@eng/core'
 import type { EngagementRecord, LedgerSnapshot, StatementRejection } from './types.ts'
 
 export interface TypeMeta {
@@ -57,11 +57,7 @@ export interface PipelineResult {
 }
 
 function keyAuthorized(ledger: LedgerSnapshot, account: string, signerAddress: string): boolean {
-  const a = ledger.accounts[account]
-  // An account that doesn't exist on the ledger can still sign with its master key (as multisig signers do).
-  if (!a || !a.exists) return signerAddress === account
-  if (signerAddress === account) return !a.masterDisabled
-  return a.regularKey === signerAddress
+  return accountKeyAuthorized(account, signerAddress, ledger.accounts[account])
 }
 
 function credentialValid(ledger: LedgerSnapshot, issuer: string, subject: string, type: string): boolean {
@@ -83,9 +79,9 @@ export interface ReceiptAnchor {
 }
 
 /**
- * AttesterTerms type allowlist. An account named by no entry is unrestricted here. An account named
- * by several entries may post a type when any of those entries allows it (an entry with no `types`
- * allows every type).
+ * AttesterTerms type allowlist used when no attester registry is passed. An account named by no
+ * entry is unrestricted here. An entry with no `types` allows every type. With a registry,
+ * {@link registryTypeAllowed} is used instead: a missing list is the slot's statementTypes.
  */
 export function attesterTypeAllowed(attesters: EngagementRecord['attesters'], account: string, type: string): boolean {
   const named = Object.values(attesters ?? {}).filter((t) => t.accounts?.includes(account))
@@ -104,6 +100,8 @@ export function verifyStatements(
   ledger: LedgerSnapshot,
   receipted?: ReadonlyMap<string, ReceiptAnchor>,
   attestationWindows?: Record<string, string>,
+  attesterRegistry?: AttesterRegistry,
+  attesterTemplate?: AttesterTemplateView,
 ): PipelineResult {
   const verified: VerifiedStatement[] = []
   const rejected: StatementRejection[] = []
@@ -118,7 +116,12 @@ export function verifyStatements(
     if (!meta) { reject(s, 'UNKNOWN_TYPE'); continue }
     const v = verifyStatement(s)
     if (!v.ok) { reject(s, v.reason); continue }
-    if (s.attester?.account && !attesterTypeAllowed(eng.attesters, s.attester.account, s.type)) { reject(s, 'TYPE_NOT_ALLOWED'); continue }
+    if (s.attester?.account) {
+      const typeOk = attesterRegistry
+        ? registryTypeAllowed(eng, attesterRegistry, s.attester.account, s.type)
+        : attesterTypeAllowed(eng.attesters, s.attester.account, s.type)
+      if (!typeOk) { reject(s, 'TYPE_NOT_ALLOWED'); continue }
+    }
     // A receipted window-governed statement is fresh against its receipt, and a non-party attester's key
     // was already checked then. Party statements, and anything not window-governed, stay on this ledger.
     // The skip is tied to the receipted signer when the anchor records one.
@@ -156,7 +159,8 @@ export function verifyStatements(
     // A party's own RegularKey is not read here: any account can point it at any address,
     // so it would let a party get the registry's genuine statement refused.
     const isParty = partyRoles(s.attester.account).length > 0 || partyRoles(v.signerAddress).length > 0
-    if (isParty && meta.selfAttest === 'never') { reject(s, 'SELF_ATTESTED'); continue }
+    const partySlot = attesterRegistry != null && attesterTemplate != null && attesterSlotAllowsParty(eng, attesterTemplate, attesterRegistry, s.attester.account, s.type)
+    if (isParty && meta.selfAttest === 'never' && !partySlot) { reject(s, 'SELF_ATTESTED'); continue }
     // 12: consumption of single-use statements
     if (meta.singleUse && eng.consumed?.includes(s.id)) { reject(s, 'CONSUMED'); continue }
     candidates.push({ statement: s, roles: [...new Set(roles)] })

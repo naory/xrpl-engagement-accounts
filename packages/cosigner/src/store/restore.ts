@@ -1,20 +1,35 @@
 // Boot-time helpers for CosignerService.open() (durable co-signer design §2.4, §2a.1, §2a.5).
 import fs from 'node:fs'
 import path from 'node:path'
-import { documentHash, type Statement, type Template } from '@eng/core'
+import { documentHash, type AttesterRegistry, type Statement, type Template } from '@eng/core'
 import { layerHash, type PolicyDoc } from '@eng/policy'
 import type { StoredEngagement } from './types.ts'
 
 export type Pins = StoredEngagement['pins']
 
-/** The pins a registration records: its resolved layers' hashes (baseline first) and its template's hash. */
-export function pinsOf(layers: PolicyDoc[], template: Template): Pins {
-  return { layerHashes: layers.map(layerHash), templateId: template.templateId, templateHash: documentHash(template) }
+/**
+ * The pins a registration records: its resolved layers' hashes (baseline first), its template's hash,
+ * and the hash of each attester-registry entry the deal names. The attester hashes are for audit.
+ * `resolvePins` does not compare them, so editing or deprecating a slot does not quarantine an open deal.
+ */
+export function pinsOf(layers: PolicyDoc[], template: Template, record?: { attesters?: Record<string, unknown> }, registry?: AttesterRegistry): Pins {
+  const pins: Pins = { layerHashes: layers.map(layerHash), templateId: template.templateId, templateHash: documentHash(template) }
+  if (!record || !registry) return pins
+  const names = new Set(Object.keys(record.attesters ?? {}))
+  if (template.deliveryProof?.attester) names.add(template.deliveryProof.attester)
+  const attesterHashes: Record<string, string> = {}
+  for (const slot of [...names].sort()) {
+    const entry = registry.slots[slot]
+    if (entry) attesterHashes[slot] = documentHash(entry)
+  }
+  if (Object.keys(attesterHashes).length > 0) pins.attesterHashes = attesterHashes
+  return pins
 }
 
 /**
- * The layers and template an engagement was registered with, found again in the loaded library by hash. Any pin that is
- * missing or hashes differently gives a reason instead: the engagement is then quarantined, never re-resolved.
+ * The layers and template an engagement was registered with, found again in the loaded library by hash. Any policy or
+ * template pin that is missing or hashes differently gives a reason instead: the engagement is then quarantined, never
+ * re-resolved. Attester-registry hashes on the pin are not read here.
  */
 export function resolvePins(pins: Pins, policies: PolicyDoc[], templates: Template[]): { layers: PolicyDoc[]; template: Template } | { reason: string } {
   if (!pins.layerHashes.length) return { reason: 'no pinned policy layers' }

@@ -82,8 +82,7 @@ describe('asset-transfer@1 co-signer', () => {
       signer: localSigner(W.cosigner), source: new FixtureLedgerSource(snap(OPEN)),
       templates: [template], policies: [baseline12, policy],
     })
-    await listedSvc.register(listed, mandate())
-    await expect(listedSvc.ingest(ENG, transfer(W.atlas, '2026-11-01T00:00:30Z', 'asset-listed-seller'))).rejects.toThrow(/SELF_ATTESTED/)
+    await expect(listedSvc.register(listed, mandate())).rejects.toThrow(/INVALID_TERMS: record\.attesters\.registry account .* is a party/)
 
     const source = new FixtureLedgerSource(snap('2026-11-02T12:00:00Z'))
     source.snap.accounts[registry.address] = { exists: true, masterDisabled: false, regularKey: W.atlas.address }

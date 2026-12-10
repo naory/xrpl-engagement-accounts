@@ -35,7 +35,7 @@ Known research issue: at the 14-night cap, `hotel@2` needs 109 Tickets and 23.2 
 | **Metered** Cloud, GPU and API commitments | — | — | Paper only: design docs, no code ([why engagement accounts](why-engagement-accounts.md), use case 4) | — |
 | **B2B** Cross-border trade and supplier invoices | — | — | Paper only: design docs, no code ([why engagement accounts](why-engagement-accounts.md), use case 3) | — |
 | **R6** Refundable pre-order deposit | Escrow | **v1** | Hotel-shaped: refund / apply / forfeit defaults | Template + policy (`production.started/1` corroborated, delivery events), vectors. Fixed terms only (no amendments) |
-| **R3** Second-hand purchase (P2P) | Escrow | v1.1 | — | Accredited carrier attester (`shipping.delivered/1`), inspection-window timer anchored on delivery (attestations §6) |
+| **R3** Second-hand purchase (P2P) | Escrow | v1.1 | — | A carrier attester (`shipping.delivered/1`), inspection-window timer anchored on delivery (attestations §6) |
 | **B8** Digital asset sale with holdback | Escrow ×2 | v1.1 | The no-holdback sale is built (`asset-transfer@1`) | Holdback as a second engagement opened in one Batch |
 | R4 Home renovation milestones | Escrow | v2 | — | E1 tranches, E3 amendments, inspector attester |
 | R5 Rental security deposit | Escrow | v2 | Backup-arbiter weights validated (V11, E4 vector) | E4 default refresh, E11 licensed deposit scheme |

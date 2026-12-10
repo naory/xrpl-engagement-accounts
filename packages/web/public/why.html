@@ -259,7 +259,8 @@ try {
           <div><b>Short of quorum</b><span>co-signer alone, arbiter + co-signer, or any single party <span class="mono">≤ 6</span></span></div>
         </div>
         <ul>
-          <li><strong>The co-signer is the policy gate.</strong> On a normal close it signs only when the policy passes: payees, amounts, fee, and a clean close. It also keeps the deal’s timers and issues a signed notice when a default outcome falls due.</li>
+          <li><strong>The co-signer is the policy gate.</strong> On a normal close it signs only when the policy passes: payees, amounts, fee, and a clean close. It also keeps the deal’s timers and issues a signed notice when a default outcome falls due. The policy check runs before every co-signed spend. For dispute.* and default.* outcomes it runs only inside the arbiter's timeout check.</li>
+          <li><strong>Attesters are the platform’s choice.</strong> The platform picks the attesters. The buyer does not agree to that list.</li>
           <li><strong>The arbiter handles exceptions.</strong> It rules on disputes and signs missed-deadline defaults live, after checking the facts on its own validated-ledger read. Arbiter plus one party can move funds without the other party or the co-signer. That is the same kind of trust as a card network’s dispute arbiter, stated in the open. An arbiter must hold an accreditation credential and cannot be a party to the deal.</li>
           <li><strong>Liveness is disclosed.</strong> The arbiter is on the critical path for any timed-out deal, and a default also needs one party online to sign. The buyer can confirm receipt and close early at any time.</li>
         </ul>
@@ -269,7 +270,7 @@ try {
     <div class="panel" id="future-on-ledger-policy">
       <div class="ptitle"><span class="n">03</span> Future: on-ledger policy</div>
       <p class="why-note" style="margin-top:0">Today, the policy co-signer enforces the mandate off-ledger and must be online to co-sign. The XRP Ledger enforces the signer quorum. A normal close waits on that co-signature.</p>
-      <p class="why-note">The next step, once XRPL has programmability, is to move those mandate checks onto the account itself. SmartEscrow and the WASM VM (XLS-100 and XLS-102) and XLS-101 smart contracts are still in development or draft and are not on mainnet. The plan is to put the budget caps, the payee allowlist, the per-payment limits, and the time windows on the account, so the ledger rejects a non-compliant payment before it goes through and the co-signer leaves the hot path. A policy check still runs before every spend.</p>
+      <p class="why-note">The next step, once XRPL has programmability, is to move those mandate checks onto the account itself. SmartEscrow and the WASM VM (XLS-100 and XLS-102) and XLS-101 smart contracts are still in development or draft and are not on mainnet. The plan is to put the budget caps, the payee allowlist, the per-payment limits, and the time windows on the account, so the ledger rejects a non-compliant payment before it goes through and the co-signer leaves the hot path. The policy check runs before every co-signed spend. For dispute.* and default.* outcomes it runs only inside the arbiter's timeout check.</p>
       <p class="why-note">Delivery facts still arrive as signed attestations, and dispute rulings stay with the arbiter. Xahau Hooks already show this pattern, but the project stays on XRPL for RLUSD, AccountDelete, and Batch close.</p>
     </div>
 

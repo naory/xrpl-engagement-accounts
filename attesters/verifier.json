@@ -1,0 +1,9 @@
+{
+  "slot": "verifier",
+  "class": "delivery",
+  "kind": "INSPECTION",
+  "statementTypes": ["inspection.certificate/1", "inspection.milestone/1"],
+  "credential": "expiry-if-present",
+  "mayBeParty": false,
+  "status": "active"
+}

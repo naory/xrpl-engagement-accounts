@@ -7,11 +7,12 @@ import { isDeepStrictEqual } from 'node:util'
 import xrpl from 'xrpl'
 import * as keypairs from 'ripple-keypairs'
 import { encodeForMultisigning } from 'ripple-binary-codec'
-import { Amount, documentHash, formatAmount, newNonce, parseAmount, signStatementAsync, signerBlob, verifyStatement, zero, type AssetDef, type DeliveryProof, type Signer, type Statement, type Template } from '@eng/core'
+import { Amount, accountKeyAuthorized, checkAttesterStatement, checkAttesterTerms, documentHash, formatAmount, newNonce, parseAmount, signStatementAsync, signerBlob, verifyStatement, zero, type AssetDef, type AttesterRegistry, type DeliveryProof, type Signer, type Statement, type Template } from '@eng/core'
 import {
-  Assets, LedgerFacts, REGISTRY, TxFacts, attesterTypeAllowed, baselineFor, canonicalTrust, celDurationMs, decide, decisionStatementBody, isClassicAddress, layerHash, nightsElapsed, resolvePolicy, resolvedAssets, withCanonicalTrust,
+  Assets, LedgerFacts, REGISTRY, TxFacts, baselineFor, canonicalTrust, celDurationMs, decide, decisionStatementBody, isClassicAddress, layerHash, nightsElapsed, resolvePolicy, resolvedAssets, withCanonicalTrust,
   type Decision, type EngagementRecord, type InflightEntry, type LedgerSnapshot, type PolicyDoc, verifyStatements,
 } from '@eng/policy'
+import { shippedAttesterDeny, shippedAttesterRegistry } from './attester-library.ts'
 import type { LedgerSource } from './snapshot.ts'
 import { buildCloseBatch, combine, memo, unsigned } from './xrpl-io.ts'
 import { verifyArbiterTimeout, type ArbiterTimeoutInput, type ArbiterTimeoutResult } from './timeout-arbiter.ts'
@@ -176,9 +177,17 @@ export interface CosignerOptions {
    * A non-empty map must match that trust. A missing slot on the record still fails with UNRESOLVED_SLOT.
    */
   trust?: Record<string, string>
+  /**
+   * Attester slots. Absent loads `attesters/` from this package's repo root.
+   * A deal pins the hash of each entry it uses. A later edit does not quarantine the deal.
+   */
+  attesters?: AttesterRegistry
+  /** Forward-only. A statement from one of these accounts is NOT_A_PARTY. Absent loads `attesters/deny.json`. */
+  attesterDeny?: readonly string[]
 }
 
 const DAY = 86400
+const STATEMENT_TYPES = Object.keys(REGISTRY)
 
 /** register() could not read the ledger it needs (the neutrality gate): retryable, not a verdict on the deal (HTTP 503). */
 export class LedgerUnavailableError extends Error {
@@ -200,6 +209,8 @@ export class CosignerService {
   private readonly locks = new Map<string, Promise<unknown>>()
   private readonly trustDriftLogged = new Set<string>()
   private readonly store: StateStore
+  private readonly attesterRegistry: AttesterRegistry
+  private readonly attesterDeny: readonly string[]
   private closing = false
 
   /**
@@ -208,6 +219,8 @@ export class CosignerService {
    */
   constructor(private readonly o: CosignerOptions) {
     this.store = o.store ?? new MemoryStateStore()
+    this.attesterRegistry = o.attesters ?? shippedAttesterRegistry()
+    this.attesterDeny = o.attesterDeny ?? shippedAttesterDeny()
   }
 
   /**
@@ -375,20 +388,37 @@ export class CosignerService {
     }
     const all = [baseline, ...layers]
     // Canonical trust (sorted keys, exactly the slots these layers name). Throws UNRESOLVED_SLOT / BAD_ADDRESS / TRUST_KEY.
-    const bound = withCanonicalTrust(record, all)
+    // `attester.accreditor` is read here and not copied onto that map: the map only allows policy slots.
+    const presented = withoutAttesterAccreditor(record)
+    const bound = withCanonicalTrust(presented.record, all)
     this.requireConfiguredTrust(bound)
     const termsError = stayTermsFindings(bound, mandate, template, all) ?? marketplaceEscrowTermsFindings(bound, mandate, template, all)
     if (termsError) throw new Error(`INVALID_TERMS: ${termsError}`)
+    const attesterTerms = checkAttesterTerms(bound, template, this.attesterRegistry, STATEMENT_TYPES)
+    if (!attesterTerms.ok && attesterTerms.code !== 'READ_LEDGER') throw new Error(`${attesterTerms.code}: ${attesterTerms.reason}`)
+    const needsAttesterLedger = !attesterTerms.ok
     const accredited = Object.entries(template.roles).filter(([, r]) => r.accreditation === 'service').map(([n]) => n)
     const shipDeal = Boolean(template.timers?.shipBy && template.timers?.inspectBy)
-    if (accredited.length || shipDeal) {
+    if (accredited.length || shipDeal || needsAttesterLedger) {
       const assets = this.assetsOf(all, bound)
       const subjects = accredited.map((r) => bound.parties[r]).filter((a): a is string => typeof a === 'string')
       const proof = template.deliveryProof
       if (shipDeal && proof) for (const a of bound.attesters?.[proof.attester]?.accounts ?? []) if (typeof a === 'string' && !subjects.includes(a)) subjects.push(a)
+      if (needsAttesterLedger) {
+        for (const [slot, terms] of Object.entries(bound.attesters ?? {})) {
+          if (this.attesterRegistry.slots[slot]?.credential !== 'required') continue
+          for (const a of terms.accounts ?? []) if (!subjects.includes(a)) subjects.push(a)
+        }
+      }
       const keyAccounts = shipDeal && typeof bound.parties.principal === 'string' ? [bound.parties.principal] : []
       let ledger: LedgerSnapshot
       try { ledger = await this.o.source.snapshot({ account: bound.account, assets, accounts: keyAccounts, credentialSubjects: subjects, historySecs: 0 }) } catch (e) { throw new LedgerUnavailableError(e) }
+      if (needsAttesterLedger) {
+        const again = checkAttesterTerms(bound, template, this.attesterRegistry, STATEMENT_TYPES, {
+          closeTime: ledger.closeTime, credentials: ledger.credentials, accreditor: presented.accreditor,
+        })
+        if (!again.ok) throw new Error(`${again.code}: ${'reason' in again ? again.reason : 'attester credential was not read'}`)
+      }
       if (shipDeal) {
         const keyError = marketplaceMandateSignerFinding(bound, mandate, ledger)
         if (keyError) throw new Error(`INVALID_TERMS: ${keyError}`)
@@ -404,7 +434,7 @@ export class CosignerService {
       record: structuredClone({ consumed: [], ...bound }), registered: jsonCopy({ record: bound, mandate }), mandate, layers: all, template,
       attestations: new Map(), presigned: new Map(), completed: new Map(), lastRefusal: new Map(), closed: false,
     }
-    await this.store.transaction((tx) => tx.putEngagement({ engagementId: bound.engagementId, registered: st.registered, record: st.record, pins: pinsOf(all, template), closed: false }))
+    await this.store.transaction((tx) => tx.putEngagement({ engagementId: bound.engagementId, registered: st.registered, record: st.record, pins: pinsOf(all, template, bound, this.attesterRegistry), closed: false }))
     this.engagements.set(bound.engagementId, st)
     return { ok: true, layers: all.map((l) => `${l.policyId}@${l.version} ${layerHash(l)}`) }
   }
@@ -417,7 +447,11 @@ export class CosignerService {
     for (const name of Object.keys(record.trust ?? {})) {
       const configured = cfg[name]
       const got = record.trust![name]
-      if (configured === undefined) throw new Error(`UNRESOLVED_SLOT: ${name}`)
+      // The issuer of a required attester credential lives on the record. Deploy config does not have to name it.
+      if (configured === undefined) {
+        if (name === 'attester.accreditor') continue
+        throw new Error(`UNRESOLVED_SLOT: ${name}`)
+      }
       if (!isClassicAddress(configured)) throw new Error(`BAD_ADDRESS: ${name}`)
       if (configured !== got) throw new Error(`TRUST_MISMATCH: ${name} record ${got} configured ${configured}`)
     }
@@ -481,9 +515,12 @@ export class CosignerService {
     const party = Object.values(st.record.parties).includes(attester)
     // Named by account, not by accreditation kind: a kind-only attester is still NOT_A_PARTY.
     const named = Object.values(st.record.attesters ?? {}).filter((t) => t.accounts?.includes(attester))
+    // Deny-list first. A missing `types` list is the registry entry's statementTypes, and a delivery-proof
+    // type is only accepted from the delivery slot. Parties who are not named attesters keep SELF_ATTESTED.
+    const gate = checkAttesterStatement(st.record, st.template, this.attesterRegistry, attester, s.type, this.attesterDeny)
+    if (!gate.ok && gate.code === 'NOT_A_PARTY') throw new Error(`NOT_A_PARTY: ${attester}`)
     if (!party && named.length === 0) throw new Error(`NOT_A_PARTY: ${attester}`)
-    // Any naming entry may allow the type. One entry's list does not veto another entry that allows it.
-    if (named.length > 0 && !attesterTypeAllowed(st.record.attesters, attester, s.type)) throw new Error(`TYPE_NOT_ALLOWED: ${s.type} is not in this attester's types`)
+    if (named.length > 0 && !gate.ok) throw new Error(`TYPE_NOT_ALLOWED: ${s.type} is not in this attester's types`)
 
     const assets = this.assetsOf(st.layers, st.record)
     const ledger = await this.o.source.snapshot({ account: st.record.account, assets, accounts: [attester], credentialSubjects: [attester], historySecs: 0 })
@@ -518,7 +555,7 @@ export class CosignerService {
     if (Number.isNaN(issued) || received - issued > MAX_ISSUE_LAG_SECS * 1000) throw new Error(`STALE_ISSUED: issued ${s.issuedAt}, received ${ledger.closeTime}`)
     this.checkSequence(st, s, assets, ledger)
     // Key authorization, role, binding and time checks of the policy pipeline, at the receipt ledger.
-    const rejected = verifyStatements([s], st.record, ledger).rejected[0]
+    const rejected = verifyStatements([s], st.record, ledger, undefined, st.template.attestationWindows, this.attesterRegistry, st.template).rejected[0]
     if (rejected) throw new Error(`REJECTED: ${rejected.code}`)
 
     const receipt: Receipt = {
@@ -545,7 +582,8 @@ export class CosignerService {
     if (Number.isNaN(open)) throw new Error('NO_DEADLINE: engagement has no timer open')
     if (Date.parse(ledger.closeTime) < open) throw new Error(`TOO_EARLY: a ${proof.statementType} cannot be receipted before open (${st.record.timers!.open})`)
     const posted = [...st.attestations.values()].map((a) => a.statement)
-    if (posted.some((p) => p.type === proof.statementType)) throw new Error(`ALREADY_SHIPPED: only the first receipted ${proof.statementType} counts`)
+    const fromSlot = new Set(st.record.attesters?.[proof.attester]?.accounts ?? [])
+    if (posted.some((p) => p.type === proof.statementType && fromSlot.has(p.attester.account))) throw new Error(`ALREADY_SHIPPED: only the first receipted ${proof.statementType} counts`)
   }
 
   /**
@@ -1056,6 +1094,7 @@ export class CosignerService {
       stage: req.stage, proposedTx: tx, engagement, template: st.template, layers: st.layers,
       mandate: st.mandate, statements, ledger, receipted: this.receiptAnchors(st),
       inflight: mine.map(({ decisionId, txHash, lastLedgerSequence, payouts }) => ({ decisionId, txHash, lastLedgerSequence, payouts })),
+      attesterRegistry: this.attesterRegistry,
     })
     const d: Decision = notReceipted.length ? { ...decided, statementsRejected: [...notReceipted, ...decided.statementsRejected] } : decided
 
@@ -1336,7 +1375,10 @@ export class CosignerService {
       signerPublicKey: a.statement.proof?.publicKey,
       type: a.statement.type,
     }]))
-    return verifyArbiterTimeout({ ...input, record: st.record, template: st.template, layers: st.layers, ledger, receipted })
+    return verifyArbiterTimeout({
+      ...input, record: st.record, template: st.template, layers: st.layers, ledger, receipted,
+      attesters: this.attesterRegistry, attesterDeny: this.attesterDeny,
+    })
   }
 
   private async dropProposal(st: EngagementState): Promise<void> {
@@ -1346,7 +1388,10 @@ export class CosignerService {
 
   private async timeoutLedger(st: EngagementState): Promise<LedgerSnapshot> {
     const parties = st.record.parties
-    const accounts = [parties.principal, parties.cosigner].filter((a): a is string => typeof a === 'string')
+    const proofAccounts = st.template.deliveryProof
+      ? (st.record.attesters?.[st.template.deliveryProof.attester]?.accounts ?? []).filter((a): a is string => typeof a === 'string')
+      : []
+    const accounts = [...new Set([parties.principal, parties.cosigner, ...proofAccounts].filter((a): a is string => typeof a === 'string'))]
     return this.o.source.snapshot({
       account: st.record.account, assets: this.assetsOf(st.layers, st.record), accounts,
       credentialSubjects: [st.record.account, parties.principal ?? ''].filter(Boolean),
@@ -1804,10 +1849,23 @@ function marketplaceMandateSignerFinding(record: EngagementRecord, mandate: Stat
 }
 
 function mandateKeyAuthorized(ledger: LedgerSnapshot, account: string, signerAddress: string): boolean {
-  const a = ledger.accounts[account]
-  if (!a || !a.exists) return signerAddress === account
-  if (signerAddress === account) return !a.masterDisabled
-  return a.regularKey === signerAddress
+  return accountKeyAuthorized(account, signerAddress, ledger.accounts[account])
+}
+
+/**
+ * `attester.accreditor` is the issuer for a slot whose credential is `required`.
+ * It is not a policy slot, and canonical trust rejects any other key, so it is lifted off
+ * before that check and not written back.
+ */
+function withoutAttesterAccreditor(record: EngagementRecord): { record: EngagementRecord; accreditor?: string } {
+  const raw = record.trust?.['attester.accreditor']
+  if (raw !== undefined && (typeof raw !== 'string' || !isClassicAddress(raw))) {
+    throw new Error('INVALID_TERMS: record.trust["attester.accreditor"] is not a classic address')
+  }
+  if (!record.trust || !Object.prototype.hasOwnProperty.call(record.trust, 'attester.accreditor')) return { record }
+  const trust = { ...record.trust }
+  delete trust['attester.accreditor']
+  return { record: { ...record, trust }, accreditor: typeof raw === 'string' ? raw : undefined }
 }
 
 function mandatePayee(claim: unknown): string | undefined {

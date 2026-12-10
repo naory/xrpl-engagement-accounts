@@ -57,7 +57,8 @@ Figures assume today's network reserves (1 XRP base, 0.2 XRP per owned object), 
 
 **The trust model, stated plainly:**
 
-- **The co-signer is the policy gate.** On normal closes it signs only when the policy passes (payees, amounts, fee, a clean close). It also keeps the deal's timers and issues a signed notice when a default outcome falls due.
+- **The co-signer is the policy gate.** On normal closes it signs only when the policy passes (payees, amounts, fee, a clean close). It also keeps the deal's timers and issues a signed notice when a default outcome falls due. The policy check runs before every co-signed spend. For dispute.* and default.* outcomes it runs only inside the arbiter's timeout check.
+- **Attesters are the platform's choice.** The platform picks the attesters. The buyer does not agree to that list.
 - **The arbiter handles exceptions.** It rules on disputes and signs missed-deadline defaults live, after checking the facts against its own validated-ledger read rather than trusting the co-signer. So **arbiter + one party can move funds without the other party or the co-signer**: the same trust boundary as a card network's dispute arbiter, disclosed rather than hidden. Arbiters must hold an accreditation credential and cannot be a party to the deal.
 - **Liveness, disclosed.** The arbiter is on the critical path for any timed-out deal, and a default also needs one party online to sign. The buyer can confirm receipt and close early at any time.
 
@@ -70,7 +71,7 @@ Figures assume today's network reserves (1 XRP base, 0.2 XRP per owned object), 
 
 Today, the policy co-signer enforces the mandate off-ledger and must be online to co-sign. The XRP Ledger enforces the signer quorum. A normal close waits on that co-signature.
 
-The next step, once XRPL has programmability, is to move those mandate checks onto the account itself. SmartEscrow and the WASM VM (XLS-100 and XLS-102) and XLS-101 smart contracts are still in development or draft and are not on mainnet. The plan is to put the budget caps, the payee allowlist, the per-payment limits, and the time windows on the account, so the ledger rejects a non-compliant payment before it goes through and the co-signer leaves the hot path. A policy check still runs before every spend.
+The next step, once XRPL has programmability, is to move those mandate checks onto the account itself. SmartEscrow and the WASM VM (XLS-100 and XLS-102) and XLS-101 smart contracts are still in development or draft and are not on mainnet. The plan is to put the budget caps, the payee allowlist, the per-payment limits, and the time windows on the account, so the ledger rejects a non-compliant payment before it goes through and the co-signer leaves the hot path. The policy check runs before every co-signed spend. For dispute.* and default.* outcomes it runs only inside the arbiter's timeout check.
 
 Delivery facts still arrive as signed attestations, and dispute rulings stay with the arbiter. Xahau Hooks already show this pattern, but the project stays on XRPL for RLUSD, AccountDelete, and Batch close.
 

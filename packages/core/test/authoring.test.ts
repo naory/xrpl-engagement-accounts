@@ -4,17 +4,22 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { REGISTRY } from '@eng/policy'
+import { loadAttesterRegistry, type AttesterRegistry } from '../src/attesters.ts'
 import { validateTemplate, type Template } from '../src/template.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../../..')
 const registry = Object.keys(REGISTRY)
+const attesterRegistry: AttesterRegistry = loadAttesterRegistry(path.join(root, 'attesters'), {
+  statementTypes: registry,
+  selfAttest: Object.fromEntries(Object.entries(REGISTRY).map(([type, meta]) => [type, meta.selfAttest])),
+})
 
 function load(name: string): Template {
   return JSON.parse(fs.readFileSync(path.join(here, 'fixtures/authoring', name), 'utf8')) as Template
 }
 function messages(t: Template): string[] {
-  return validateTemplate(t, { authoring: true, registry }).errors.map((e) => e.message)
+  return validateTemplate(t, { authoring: true, registry, attesterRegistry }).errors.map((e) => e.message)
 }
 
 describe('template authoring profile', () => {
@@ -72,7 +77,7 @@ describe('template authoring profile', () => {
   })
 
   it('rejects an unknown attester slot and nothing else', () => {
-    const r = validateTemplate(load('unknown-attester.json'), { authoring: true, registry })
+    const r = validateTemplate(load('unknown-attester.json'), { authoring: true, registry, attesterRegistry })
     expect(r.errors).toEqual([{ id: 'A4', message: 'deliveryProof.attester: "notaslot" is not an attester slot' }])
   })
 
@@ -80,7 +85,7 @@ describe('template authoring profile', () => {
     const files = ['marketplace-escrow@1.json', 'procurement@1.json', 'job-escrow@1.json', 'asset-transfer@1.json', 'shopping@1.json']
     for (const file of files) {
       const t = JSON.parse(fs.readFileSync(path.join(root, 'templates', file), 'utf8')) as Template
-      const r = validateTemplate(t, { authoring: true, registry })
+      const r = validateTemplate(t, { authoring: true, registry, attesterRegistry })
       expect(r.errors, file).toEqual([])
       expect(r.ok, file).toBe(true)
     }

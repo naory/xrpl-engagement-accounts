@@ -1,0 +1,9 @@
+{
+  "slot": "registry",
+  "class": "delivery",
+  "kind": "REGISTRY",
+  "statementTypes": ["registry.transfer/1"],
+  "credential": "expiry-if-present",
+  "mayBeParty": false,
+  "status": "active"
+}

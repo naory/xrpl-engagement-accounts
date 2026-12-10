@@ -6,7 +6,13 @@ export interface StoredEngagement {
   engagementId: string
   registered: { record: EngagementRecord; mandate: Statement | null } // immutable, as received
   record: EngagementRecord // mutable (consumed)
-  pins: { layerHashes: string[]; templateId: string; templateHash: string }
+  pins: {
+    layerHashes: string[]
+    templateId: string
+    templateHash: string
+    /** Hash of each attester-registry entry the deal named. Audit only: a later registry edit does not quarantine. */
+    attesterHashes?: Record<string, string>
+  }
   closed: boolean
 }
 export interface StoredAttestation { engagementId: string; statement: Statement; receipt: Receipt }

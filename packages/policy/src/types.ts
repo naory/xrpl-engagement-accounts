@@ -1,4 +1,4 @@
-import type { AssetDef, Statement, Template } from '@eng/core'
+import type { AssetDef, AttesterRegistry, Statement, Template } from '@eng/core'
 
 export type Enforcement = 'service' | 'ledger' | 'final-signature' | 'advisory' | 'none'
 
@@ -40,8 +40,9 @@ export interface AttesterTerms {
   accreditors?: string[]
   kind?: string
   /**
-   * Statement types this named attester may post. Absent means no extra restriction, so records
-   * that predate the field are unchanged.
+   * Statement types this named attester may post. A present list may only narrow the slot's
+   * registry types. When the co-signer passes the attester registry, a missing list is that
+   * slot's statementTypes, for ingest and for decide.
    */
   types?: string[]
 }
@@ -159,6 +160,11 @@ export interface DecideInput {
   receipted?: ReadonlyMap<string, { receivedAt: string; attesterIsParty: boolean; signerPublicKey?: string }>
   inflight: InflightEntry[]
   registry?: string[]
+  /**
+   * Attester slot registry. When set, a missing `types` list is the slot's statementTypes,
+   * the same rule ingest uses.
+   */
+  attesterRegistry?: AttesterRegistry
   /** Cost budget in rule evaluations × AST nodes (rough CEL cost proxy). */
   costBudget?: number
 }

@@ -54,11 +54,11 @@ Missed deadlines are advisory. The ledger does not enforce `shipBy` or `inspectB
 }
 ```
 
-`attester` is a slot name on the engagement record, not a signer role. This check accepts `shipping`, `verifier`, and `registry`, exported as `DELIVERY_ATTESTER_SLOTS` from `packages/core/src/template.ts`. That set is read only here. V18 checks that the name has slot shape and is not a signer role. The co-signer accepts the slot the template declares. The seller is `counterparty`, so the seller cannot post this statement. `statementType` must be `type/version` and a key in the attestation registry (`REGISTRY` in `packages/policy/src/pipeline.ts`). `registry.transfer/1` is in that registry. `credentialType` is `ENG/ATTESTER/REGISTRY`.
+`attester` is a slot name on the engagement record, not a signer role. Slots come from `attesters/*.json`. `validate-template`, `validate-templates`, the co-signer and the arbiter's delivery check all load that directory through `loadAttesterRegistry`. A delivery proof is accepted only when the entry is `class: "delivery"` and `status: "active"`. The shipped delivery slots are `shipping`, `verifier` and `registry`. `courier` is not one of them. The co-signer does not accept a slot just because the template declares it: `register` refuses a slot the registry does not list as active, and `ingest` refuses a statement type the slot does not list. When the record omits `types`, the slot's `statementTypes` apply. The seller is `counterparty`, so the seller cannot post this statement. `statementType` must be `type/version`, a key in the attestation registry (`REGISTRY` in `packages/policy/src/pipeline.ts`), and one of that slot's statement types. `registry.transfer/1` is in that registry and on the `registry` slot. `credentialType` must be the slot's credential type, here `ENG/ATTESTER/REGISTRY`.
 
 `attestationWindows` maps `registry.transfer/1` to `shipBy`, so a transfer posted after the deadline is late.
 
-A type that is not in the registry fails on the field: `deliveryProof.statementType: "unknown.thing/1" is not in the registry`. A slot outside `DELIVERY_ATTESTER_SLOTS` fails on the field: `deliveryProof.attester: "notaslot" is not an attester slot`. A slot that is a party on the template fails the same way.
+A type that is not in the registry fails on the field: `deliveryProof.statementType: "unknown.thing/1" is not in the registry`. A slot that is not an active delivery entry fails on the field: `deliveryProof.attester: "notaslot" is not an attester slot`. A slot that is a party on the template fails the same way. `validate-templates` reports that failure as V18. `validate-template` reports it as A4.
 
 ## Policy params
 
@@ -102,4 +102,4 @@ The arbiter plus one party can move the funds. On this template that is buyer pl
 
 Missed deadlines are advisory only. The ledger checks the signer quorum. It does not check `shipBy`, `inspectBy`, or the meaning of `registry.transfer/1`.
 
-The validator cannot catch collusion between an attester and a party. A registry that colludes with the seller and posts `registry.transfer/1` makes the release path available. The check can only see that the slot is not a signer role and that the statement type is in the registry.
+The validator cannot catch collusion between an attester and a party. A registry that colludes with the seller and posts `registry.transfer/1` makes the release path available. The check can only see that the slot is not a signer role and that the statement type is in the registry. The platform picks the attesters. The buyer does not agree to that list.

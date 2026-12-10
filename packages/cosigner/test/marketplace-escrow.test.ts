@@ -3,10 +3,11 @@
 import fs from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import xrpl from 'xrpl'
-import { localSigner, signStatement, type Statement, type Template } from '@eng/core'
+import { fileURLToPath } from 'node:url'
+import { loadAttesterRegistry, localSigner, signStatement, type Statement, type Template } from '@eng/core'
 import { CosignerService, FixtureLedgerSource, LedgerUnavailableError, MemoryStateStore, XrplLedgerSource, hex, multisignBlob, reportRulingOverdue, startTickScheduler, type RulingOverdue, type SnapshotRequest } from '@eng/cosigner'
 import { arbiterAccreditation, closeBatch, fixtureTrust, memo, wallet, LEDGER_INDEX, W } from '../../policy/test/fixtures.ts'
-import type { EngagementRecord, LedgerCredential, LedgerSnapshot, PolicyDoc } from '@eng/policy'
+import { REGISTRY, type EngagementRecord, type LedgerCredential, type LedgerSnapshot, type PolicyDoc } from '@eng/policy'
 
 const root = new URL('../../../', import.meta.url)
 const readJson = <T>(rel: string): T => JSON.parse(fs.readFileSync(new URL(rel, root), 'utf8')) as T
@@ -470,10 +471,20 @@ describe('attester type allowlist', () => {
     const rec = record()
     rec.engagementId = 'eng_marketplace_allow'
     rec.attesters = both.attesters
+    const shippedSlots = loadAttesterRegistry(fileURLToPath(new URL('../../../attesters/', import.meta.url)), {
+      statementTypes: Object.keys(REGISTRY),
+      selfAttest: Object.fromEntries(Object.entries(REGISTRY).map(([type, meta]) => [type, meta.selfAttest])),
+    })
     const allow = new CosignerService({
       signer: localSigner(W.cosigner),
       source: new FixtureLedgerSource(snap({ closeTime: '2026-11-02T12:00:00Z' })),
       templates: [template], policies: [baseline12, policy],
+      attesters: {
+        slots: {
+          ...shippedSlots.slots,
+          qa: { slot: 'qa', class: 'gate', statementTypes: ['party.review/1'], credential: 'none', mayBeParty: true, status: 'active' },
+        },
+      },
     })
     await allow.register(rec, signStatement({
       v: 'eng.att/1', type: 'party.mandate/1', engagementId: rec.engagementId,
