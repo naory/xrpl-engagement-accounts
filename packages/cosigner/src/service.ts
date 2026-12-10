@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import xrpl from 'xrpl'
 import * as keypairs from 'ripple-keypairs'
 import { encodeForMultisigning } from 'ripple-binary-codec'
-import { Amount, DELIVERY_ATTESTER_SLOTS, documentHash, formatAmount, isAttesterSlotName, newNonce, parseAmount, signStatementAsync, signerBlob, verifyStatement, zero, type AssetDef, type DeliveryProof, type Signer, type Statement, type Template } from '@eng/core'
+import { Amount, documentHash, formatAmount, newNonce, parseAmount, signStatementAsync, signerBlob, verifyStatement, zero, type AssetDef, type DeliveryProof, type Signer, type Statement, type Template } from '@eng/core'
 import {
   Assets, LedgerFacts, REGISTRY, TxFacts, attesterTypeAllowed, baselineFor, canonicalTrust, celDurationMs, decide, decisionStatementBody, isClassicAddress, layerHash, nightsElapsed, resolvePolicy, resolvedAssets, withCanonicalTrust,
   type Decision, type EngagementRecord, type InflightEntry, type LedgerSnapshot, type PolicyDoc, verifyStatements,
@@ -1725,7 +1725,6 @@ function marketplaceEscrowTermsFindings(record: EngagementRecord, mandate: State
   if (inspect - ship < inspectGap) return `inspectBy − shipBy is under minInspectGap (${inspectGap / 1000}s)`
   const proof = template.deliveryProof
   if (!proof) return 'the template has shipBy and inspectBy but declares no deliveryProof'
-  if (!isAttesterSlotName(proof.attester) || !DELIVERY_ATTESTER_SLOTS.has(proof.attester)) return `deliveryProof.attester ${JSON.stringify(proof.attester ?? null)} is not an attester slot name`
   // A type a party may sign could be posted first by that party and block the real proof as ALREADY_SHIPPED.
   // V18 in @eng/core cannot read the statement registry, so the co-signer checks it here.
   const selfAttest = REGISTRY[proof.statementType]?.selfAttest

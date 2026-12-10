@@ -383,9 +383,8 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
   if (shipDeal && !proof) err('V18', 'timers shipBy and inspectBy need a deliveryProof (attester, statementType, credentialType)')
   if (proof && !shipDeal) err('V18', 'deliveryProof needs both shipBy and inspectBy timers')
   if (proof) {
-    if (!isAttesterSlotName(proof.attester)) err('V18', `deliveryProof.attester ${JSON.stringify(proof.attester ?? null)} is not an attester slot name`)
+    if (typeof proof.attester !== 'string' || !/^[a-z][a-zA-Z0-9]*$/.test(proof.attester)) err('V18', `deliveryProof.attester ${JSON.stringify(proof.attester ?? null)} is not an attester slot name`)
     else if (t.roles[proof.attester]) err('V18', `deliveryProof.attester ${proof.attester} is a role on this template; the delivery attester must not be a party`)
-    else if (!DELIVERY_ATTESTER_SLOTS.has(proof.attester)) err('V18', `deliveryProof.attester ${JSON.stringify(proof.attester)} is not an attester slot name`)
     if (typeof proof.statementType !== 'string' || !STATEMENT_TYPE.test(proof.statementType)) err('V18', `deliveryProof.statementType ${JSON.stringify(proof.statementType ?? null)} does not name a statement type (type/version)`)
     if (typeof proof.credentialType !== 'string' || !/^ENG\/ATTESTER\/[A-Z][A-Z0-9_]*$/.test(proof.credentialType)) err('V18', `deliveryProof.credentialType ${JSON.stringify(proof.credentialType ?? null)} is not an ENG/ATTESTER/<KIND> Credential type`)
     const graded = proof.passField !== undefined || proof.passValue !== undefined || proof.onFail !== undefined
@@ -423,16 +422,10 @@ const AUTHORING_WEIGHTS: Record<string, number> = { principal: 3, counterparty: 
 const ATTESTER_SLOT_NAME = /^[a-z][a-zA-Z0-9]*$/
 
 /**
- * Delivery-proof attester slots. V18 and the authoring profile both read this set.
- * The names are the slots the shipped proofs declare: marketplace `shipping`,
- * job-escrow `verifier`, asset-transfer `registry`.
+ * Attester slots the authoring profile accepts: marketplace `shipping`,
+ * job-escrow `verifier`, asset-transfer `registry`. V18 does not read this set.
  */
 export const DELIVERY_ATTESTER_SLOTS: ReadonlySet<string> = new Set(['shipping', 'verifier', 'registry'])
-
-/** Shape of an attester slot name, before membership in {@link DELIVERY_ATTESTER_SLOTS}. */
-export function isAttesterSlotName(name: unknown): name is string {
-  return typeof name === 'string' && ATTESTER_SLOT_NAME.test(name)
-}
 
 /** Field-pointing schema errors. A failure here skips the rest of the authoring profile. */
 function authoringSchema(t: Template): Finding[] {
@@ -502,7 +495,7 @@ function authoringProfile(t: Template, tickets: number, winning: string[][], reg
   const proof = t.deliveryProof
   if (proof) {
     const slot = proof.attester
-    if (!isAttesterSlotName(slot) || t.roles[slot] || !DELIVERY_ATTESTER_SLOTS.has(slot)) {
+    if (typeof slot !== 'string' || !ATTESTER_SLOT_NAME.test(slot) || t.roles[slot] || !DELIVERY_ATTESTER_SLOTS.has(slot)) {
       err('A4', `deliveryProof.attester: ${JSON.stringify(slot ?? null)} is not an attester slot`)
     }
     if (typeof proof.statementType !== 'string' || !known.has(proof.statementType)) {

@@ -52,7 +52,7 @@ Missed deadlines are advisory. The ledger does not enforce `shipBy` or `inspectB
 }
 ```
 
-`attester` is a slot name on the engagement record, not a signer role. The allowed slots are `shipping`, `verifier`, and `registry`, exported as `DELIVERY_ATTESTER_SLOTS` from `packages/core/src/template.ts`. V18, the co-signer, and this check all read that set. The seller is `counterparty`, so the seller cannot post this statement. `statementType` must be `type/version` and a key in the attestation registry (`REGISTRY` in `packages/policy/src/pipeline.ts`). `registry.transfer/1` is in that registry. `credentialType` is `ENG/ATTESTER/REGISTRY`.
+`attester` is a slot name on the engagement record, not a signer role. This check accepts `shipping`, `verifier`, and `registry`, exported as `DELIVERY_ATTESTER_SLOTS` from `packages/core/src/template.ts`. That set is read only here. V18 checks that the name has slot shape and is not a signer role. The co-signer accepts the slot the template declares. The seller is `counterparty`, so the seller cannot post this statement. `statementType` must be `type/version` and a key in the attestation registry (`REGISTRY` in `packages/policy/src/pipeline.ts`). `registry.transfer/1` is in that registry. `credentialType` is `ENG/ATTESTER/REGISTRY`.
 
 `attestationWindows` maps `registry.transfer/1` to `shipBy`, so a transfer posted after the deadline is late.
 

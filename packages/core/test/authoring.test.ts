@@ -53,10 +53,8 @@ describe('template authoring profile', () => {
   })
 
   it('rejects an unknown attester slot and nothing else', () => {
-    const found = messages(load('unknown-attester.json'))
-    expect(found.length).toBeGreaterThan(0)
-    expect(found.every((message) => message.includes('deliveryProof.attester'))).toBe(true)
-    expect(found).toContain('deliveryProof.attester: "notaslot" is not an attester slot')
+    const r = validateTemplate(load('unknown-attester.json'), { authoring: true, registry })
+    expect(r.errors).toEqual([{ id: 'A4', message: 'deliveryProof.attester: "notaslot" is not an attester slot' }])
   })
 
   it('passes the five shipped templates, and owner-wallet is the weight override', () => {
