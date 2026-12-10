@@ -22,8 +22,7 @@ neutrality claim the system can't actually back.
 
 ## 2. Decisions
 
-1. **Accreditation is an XRPL Credential** (XLS-70), consistent with how attesters are accredited
-   (`docs/spec/attestations.md` D4): issued by an accrediting body to the arbiter's XRPL account, type
+1. **The arbiter credential is an XRPL Credential** (XLS-70), issued by an accrediting body to the arbiter's XRPL account, type
    **`ENG/ARBITER`** (my call; the original hotel design called it `ARBITER_ACCREDITED`, renamed to match the
    `ENG/…` namespace), checked at the pinned ledger, expirable and revocable by the issuer. It must be
    **accepted** by the arbiter (unlike dispute credentials).

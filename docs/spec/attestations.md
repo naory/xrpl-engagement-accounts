@@ -1,6 +1,6 @@
 # Attestation format (extension E2)
 
-> **Code versus this draft.** The `ENG/ARBITER` paragraph and the validity rule below are ahead of the code. The co-signer checks that credential at `register` only. It does not submit `CredentialDelete`, and it does not apply the not-yet-consumed rule. The accreditor is the address in `ENG_ARBITER_ACCREDITOR`, and that address is not compared with the service account. Deleting or expiring the credential does not take the arbiter off the SignerList. See the [trust model](../trust-model.md).
+> **Code versus this draft.** An attester credential is not required. The `ENG/ARBITER` paragraph's revocation claims are ahead of the code. The co-signer checks the arbiter credential at `register` only. It does not submit `CredentialDelete`, and it does not apply the not-yet-consumed rule. The accreditor is the address in `ENG_ARBITER_ACCREDITOR`, and that address is not compared with the service account. Deleting or expiring the credential does not take the arbiter off the SignerList. See the [trust model](../trust-model.md).
 
 > **Status:** design draft (October 2026). **Depends on:** [hotel-booking use case](../use-cases/hotel-booking.md) (co-signer model, §5) and the [use-case catalog](../use-cases/catalog.md) (requirements, E2).
 > **Purpose:** one format for every signed, off-ledger statement that the co-signer's policy, the arbiter or the indexer acts on, whether it comes from a carrier, an inspector, a registry, a monitor or an internal approver.
@@ -9,7 +9,7 @@
 
 ## 0. Scope
 
-**In scope:** the envelope, signing and verification, attester identity and accreditation, binding to an engagement, time semantics, on-ledger anchoring, the claim-type registry, conflicts and corrections, policy integration, privacy, and attester accountability.
+**In scope:** the envelope, signing and verification, attester identity, binding to an engagement, time semantics, on-ledger anchoring, the claim-type registry, conflicts and corrections, policy integration, privacy, and attester accountability.
 
 **Out of scope:** how attesters observe the world (carrier APIs, RDAP, probes), transport details beyond one facilitator endpoint, and selective disclosure (future work, §13).
 
@@ -26,7 +26,7 @@
 | Q3 | **Gate actions on approvals** bound to one specific payment | B1 (E10) |
 | Q4 | **Classify counterparties** with long-lived facts (merchant category, KYB) | R2, B1 |
 | Q5 | Be **deterministic to verify**, so co-signer decisions can be replayed (pure function, pinned ledger index) | Hotel §5.2 |
-| Q6 | Make attesters **identifiable, accredited, revocable and accountable** | All |
+| Q6 | Make attesters **identifiable, revocable and accountable** | All |
 | Q7 | Prevent **replay, backdating and reuse** across engagements | All |
 | Q8 | Keep **personal data off-ledger**, with only hashes public | R3, R5, B8 |
 | Q9 | Be **forward-compatible with Smart Escrows**, where the ledger itself checks facts | Evolution stage 3 |
@@ -38,13 +38,13 @@
 
 | ID | Decision | Rationale | Alternatives rejected |
 |---|---|---|---|
-| D1 | **Native JSON envelope**, canonicalized with RFC 8785 (JCS), signed with the attester's **XRPL account key** (secp256k1 or ed25519) | Same keys and tooling as the rest of the system. Deterministic. Small. Attester identity *is* an XRPL account, so key rotation, accreditation and revocation all live on-ledger | **W3C VC 2.0 + Data Integrity** as the core: standard cryptosuites don't cover secp256k1, the most common XRPL key type, and the format is heavier than needed. Offered as an **export** instead (§12). **JWS/JWT:** fine for transport, but key binding to XRPL accounts would be custom anyway |
+| D1 | **Native JSON envelope**, canonicalized with RFC 8785 (JCS), signed with the attester's **XRPL account key** (secp256k1 or ed25519) | Same keys and tooling as the rest of the system. Deterministic. Small. Attester identity *is* an XRPL account, so key rotation and revocation live on the account. A credential is not required | **W3C VC 2.0 + Data Integrity** as the core: standard cryptosuites don't cover secp256k1, the most common XRPL key type, and the format is heavier than needed. Offered as an **export** instead (§12). **JWS/JWT:** fine for transport, but key binding to XRPL accounts would be custom anyway |
 | D2 | **Domain-separated signing:** digest = SHA-512Half(`"ENGA\0"` ‖ JCS bytes) | An attestation signature must **never** be valid as an XRPL transaction signature (`"STX\0"` prefix) or vice versa, because attesters sign with the same keys | Signing raw JCS bytes (cross-protocol replay risk) |
 | D3 | **Content-addressed IDs:** `id = "att:" + hex(digest)` | Same content means same id. Storage and transport become untrusted, and anyone can re-submit a lost attestation | Random UUIDs (need a trusted registry) |
-| D4 | **Attester accreditation = an XRPL Credential** (XLS-70) issued by an accreditor to the attester account, type `ENG/ATTESTER/<KIND>` | On-ledger, revocable by the issuer, expirable, visible to everyone. Accreditors can be the service, an industry body or a licensed entity (E11) | Off-ledger allowlists (not auditable) |
-| D5 | **Trust time = anchor time.** Key validity and accreditation are checked at the ledger where the attestation was **anchored**. Unanchored attestations are checked at the evaluation ledger | An attester can't backdate its way around a revoked key or accreditation. Declared timestamps are only claims | Trusting an `issuedLedger` field (backdating) |
+| D4 | **An attester credential is not required.** A Credential of type `ENG/ATTESTER/<KIND>` may be present. Shipped slots use expiry-if-present: if one exists and expires before `inspectBy`, register refuses. No shipped slot sets `credential: "required"` | Nothing in this repository issues that credential. A missing credential is accepted | Requiring a credential before a statement counts |
+| D5 | **Trust time = anchor time.** Key validity is checked at the receipt ledger. A delivery-proof credential, when one is present, is read at register for expiry only | An attester can't backdate its way around a revoked key. A credential is not required. Declared timestamps are only claims | Trusting an `issuedLedger` field (backdating) |
 | D6 | **Two anchoring modes:** `memo` (hash in a transaction memo, cheap, Stage 0) and `credential` (an on-ledger projection as a Credential on the engagement account, readable by Smart Escrows later) | Memo anchoring gives existence-by-time cheaply. Credential projection makes the fact a **ledger object**, which is what WASM finish functions can read | Requiring credentials always (reserve cost per fact); no anchoring (no trustworthy time) |
-| D7 | **Attesters are deal terms:** the platform names the attesters on the engagement record. The open memo is `<id>\|template=<template>`. It does not hash the attester list | The buyer does not agree to that list. The record is immutable after register, so those accounts are not swapped mid-deal | Global "any accredited attester" (lets one party shop for a friendly attester) |
+| D7 | **Attesters are deal terms:** the platform names the attesters on the engagement record. The open memo is `<id>\|template=<template>`. It does not hash the attester list | The buyer does not agree to that list. The record is immutable after register, so those accounts are not swapped mid-deal | Global "any attester of that kind" (lets one party shop for a friendly attester) |
 | D8 | **Self-attestation policy per claim type:** `never`, `corroborate` (accepted from a party only alongside an independent statement), or `always` | A party saying something that helps itself ("I shipped") needs corroboration. A party binding itself ("booking confirmed at this price") doesn't | Banning party statements (loses confirmations and invoices) |
 | D9 | **Fail-closed conflict handling:** contradictory valid attestations make the policy stage `REFUSE` with a `CONFLICT` reason, which routes the case to the arbiter | Deterministic. The co-signer never picks a winner among facts | Precedence heuristics in the co-signer |
 | D10 | **PII only as salted hashes** in claims (salt from the engagement record). Raw evidence lives off-ledger under access control | Facts stay checkable by parties without becoming public or linkable across deals | Plain hashes (dictionary attacks on postcodes and names) |
@@ -100,7 +100,7 @@
 | `evidence[]` | optional | Hashes of raw material (PDF eBL, photos, API responses). `uri` is optional and access-controlled. Evidence content is **never** a policy input, only for the arbiter |
 | `supersedes` | optional | `id` of an earlier statement *by the same attester* that this one corrects |
 | `nonce` | ✅ | 16 random bytes, so that two identical observations get distinct ids |
-| `attester` | ✅ | XRPL account, kind, and the accreditation it relies on |
+| `attester` | ✅ | XRPL account and kind. A credential is optional and is not required |
 | `proof` | ✅ | Signature over the digest (§4). Excluded from the signed bytes |
 | `id` | ✅ | `"att:" + hex(digest)`. Excluded from the signed bytes, and must match the recomputed digest |
 
@@ -128,9 +128,9 @@ Multisig attester accounts (e.g. an inspection panel) aren't supported in v1. A 
 
 ---
 
-## 5. Attester identity and accreditation
+## 5. Attester identity
 
-**An attester is an XRPL account.** Its accreditation is an **XRPL Credential**:
+**An attester is an XRPL account.** A credential is not required. Shipped slots use expiry-if-present: if a credential of the declared type is present and expires before `inspectBy`, register refuses. No shipped slot requires one. The fields below describe that credential when one exists:
 
 | Credential field | Value |
 |---|---|
@@ -138,12 +138,12 @@ Multisig attester accounts (e.g. an inspection panel) aren't supported in v1. A 
 | `Subject` | Attester account |
 | `CredentialType` | `ENG/ATTESTER/<KIND>` (hex-encoded on-ledger), e.g. `ENG/ATTESTER/SHIPPING`, `…/INSPECTION`, `…/EBL`, `…/REGISTRY`, `…/UPTIME`, `…/MEASUREMENT`, `…/CLASSIFICATION`, `ENG/APPROVER` |
 | `URI` | Hash of the **attester profile**: legal entity, jurisdictions, scope (which claim types, value limits), methodology documents, contact, bond reference (§11) |
-| `Expiration` | Accreditation term |
+| `Expiration` | Optional expiry. Read only when the credential is present |
 | Accepted | Must be accepted by the attester (`lsfAccepted`) to count |
 
-**`ENG/ARBITER`.** The arbiter of a deal is an attester accredited with `CredentialType` `ENG/ARBITER`, issued by an account in the policy's `arbiterIssuers` (policy parameters `arbiterCredentialType`, `arbiterIssuers`). Shipped policies name that issuer as `$slot:arbiter.accreditor`; the address is bound on the engagement record at open (`trust`), not written into the policy hash. It must be accepted and unexpired at the decision ledger's close time. The co-signer's `register()` checks it before any money moves and refuses `NOT_NEUTRAL` otherwise; the arbiter cannot be the guest or the hotel, and a mandate's `allowedArbiters` can narrow the set. Today the engagement service is the sole issuer, an assumption pending a real business ([design §3](../superpowers/specs/2026-11-14-arbiter-chargeback-design.md#3-assumptions-to-revisit-when-a-real-business-implements-this)).
+**`ENG/ARBITER`.** The arbiter of a deal holds `CredentialType` `ENG/ARBITER`, issued by an account in the policy's `arbiterIssuers` (policy parameters `arbiterCredentialType`, `arbiterIssuers`). Shipped policies name that issuer as `$slot:arbiter.accreditor`; the address is bound on the engagement record at open (`trust`), not written into the policy hash. It must be accepted and unexpired at the decision ledger's close time. The co-signer's `register()` checks it before any money moves and refuses `NOT_NEUTRAL` otherwise; the arbiter cannot be the guest or the hotel, and a mandate's `allowedArbiters` can narrow the set. Today the engagement service is the sole issuer, an assumption pending a real business ([design §3](../superpowers/specs/2026-11-14-arbiter-chargeback-design.md#3-assumptions-to-revisit-when-a-real-business-implements-this)).
 
-**Validity rule:** the accreditation must exist, be accepted and be unexpired **at the trust ledger**. An accreditor revokes with `CredentialDelete`. Revocation invalidates every **not-yet-consumed** attestation from that attester whose trust ledger is at or after the revocation. Attestations already consumed by an executed outcome stand: the ledger can't un-pay. Revocation *for cause* can additionally be published as a statement of type `registry.revocation/1` listing tainted attestation ids, which the arbiter can use in later disputes.
+**Validity rule for an attester credential:** none is required. When a delivery-proof credential is present, register refuses it if it expires before `inspectBy`. An accreditor revokes with `CredentialDelete`. This repository submits no `CredentialDelete`. A receipt already stored stands: the ledger can't un-pay. Revocation *for cause* can additionally be published as a statement of type `registry.revocation/1` listing tainted attestation ids, which the arbiter can use in later disputes.
 
 **Which attesters a deal accepts** (D7). The platform writes an `attesters` block on the engagement record. That block is not hashed into the open memo. The buyer does not agree to the list:
 
@@ -155,7 +155,7 @@ Multisig attester accounts (e.g. an inspection panel) aren't supported in v1. A 
 }
 ```
 
-A role may name **specific accounts** (preferred when both sides know them) or **accreditor + kind** (any attester accredited by one of these accreditors). Changing the set is an amendment (E3).
+A slot names **specific accounts**. The platform chooses them. The buyer does not agree to the list. The record is not amended in v1.
 
 ---
 
@@ -171,7 +171,7 @@ A role may name **specific accounts** (preferred when both sides know them) or *
 |---|---|---|
 | `observedAt` | Attester claim | **Timer anchors** (inspection window starts at `deliveredAt`), but only within the lag bound below |
 | `issuedAt` | Attester claim | Lag check |
-| Trust ledger close time | Ledger | Key and accreditation validity. **Upper bound** for both claimed times |
+| Trust ledger close time | Ledger | Key validity. **Upper bound** for both claimed times |
 
 Each claim type declares `maxLagSecs`, the longest allowed gap between `observedAt` and the trust-ledger time. Beyond it, the statement is rejected (`STALE`) or, if the type allows, its timer anchor is clamped to `trustLedgerTime − maxLagSecs`. This stops an attester shortening a buyer's inspection window by backdating `deliveredAt`. `issuedAt` and `observedAt` can never be later than the trust-ledger time (allowing small clock skew).
 
@@ -195,7 +195,7 @@ Each claim type declares its **anchoring requirement**. The template or policy c
 
 Notes:
 - A Credential is unique per *(subject, issuer, type)*. Putting the digest prefix in `CredentialType` lets one attester project several facts (e.g. three milestone certificates) onto the same engagement account.
-- **Anyone** can create a Credential pointing at the engagement account, so a projection only counts if its issuer passes the §5 accreditation and §6 binding checks.
+- **Anyone** can create a Credential pointing at the engagement account, so a projection only counts if its issuer is an account the record names and it passes the §6 binding checks.
 - Projections don't need to be accepted by the engagement account: acceptance would need quorum, and existence + issuer is enough.
 - **Outcome memos record what triggered them.** Every outcome Batch (settle, default, ladder rung) carries `eng/basis` = the list of consumed attestation ids, or their Merkle root if they don't fit the 1 KB memo budget. The indexer then has an on-ledger audit trail of *why* money moved.
 - **Lifecycle (verified, spike F3):** `AccountDelete` of the engagement account removes projection Credentials issued to it, even unaccepted ones, and releases the attester's 0.2 XRP reserve automatically. A projection is a **live-deal** object. The durable record is the `CredentialCreate` transaction plus the outcome's `eng/basis` memo.
@@ -295,7 +295,7 @@ An approval is bound to one **payment intent**, not to a transaction hash. The h
 }
 ```
 
-The co-signer recomputes `intentHash = SHA-256(JCS(intent))` from the **proposed transaction** (its single payout's destination, its amount as the asset code plus the canonical decimal value with no trailing zeros, and the `eng/invoice` memo) and requires an equal value. `notAfter` sits **outside** the hashed intent: the approver states it separately, and the policy checks `now < notAfter` against the pinned ledger's close time. That way the same intent can be re-approved with a new deadline without changing its hash. Approvals cover single-payout transactions only (W5 requires `tx.payouts.count() == 1`). The approval is `singleUse`, and approver accreditation is issued by the **company's own** treasury account. The service doesn't decide who may approve.
+The co-signer recomputes `intentHash = SHA-256(JCS(intent))` from the **proposed transaction** (its single payout's destination, its amount as the asset code plus the canonical decimal value with no trailing zeros, and the `eng/invoice` memo) and requires an equal value. `notAfter` sits **outside** the hashed intent: the approver states it separately, and the policy checks `now < notAfter` against the pinned ledger's close time. That way the same intent can be re-approved with a new deadline without changing its hash. Approvals cover single-payout transactions only (W5 requires `tx.payouts.count() == 1`). The approval is `singleUse`. An approver credential is not required. If one is issued, it comes from the **company's own** treasury account. The service doesn't decide who may approve.
 
 ### 8.4 Example: uptime measurement → ladder rung (B4)
 
@@ -367,7 +367,7 @@ Arguments are positional: CEL has no named arguments, so the `role:` / `on:` for
 ## 11. Accountability
 
 - **Track record:** the indexer joins every consumed statement with the outcome it triggered and any later ruling. Per attester it publishes volume, conflicts, overturned-by-ruling rate, corrections after consumption, and median lag.
-- **Attester bonds:** an attester can post a bond in an **engagement account of its own** (catalog B5 template: attester, accreditor, arbiter, co-signer), slashable by ruling for a false statement. The accreditation profile (`URI`) references the bond. Templates can require bonded attesters above a deal size: *"high-value triggers need an attester with ≥ X RLUSD bonded"*.
+- **Attester bonds:** an attester can post a bond in an **engagement account of its own** (catalog B5 template: attester, accreditor, arbiter, co-signer), slashable by ruling for a false statement. The credential `URI`, if a credential is issued, references the bond. Templates can require bonded attesters above a deal size: *"high-value triggers need an attester with ≥ X RLUSD bonded"*.
 - **Liability:** an attester's profile states its liability terms. A licensed attester (inspection agency, eBL platform) usually has legal liability already, which is part of why E11 matters.
 
 ---
@@ -386,11 +386,11 @@ Arguments are positional: CEL has no named arguments, so the `role:` / `on:` for
 
 | Ecosystem | Mapping |
 |---|---|
-| **W3C Verifiable Credentials 2.0** | Export: `issuer` = `did:xrpl:<network>:<attester account>`; `credentialSubject` = `{id: engagement or subject, …claim}`; `validFrom` = `observedAt`; proof wraps our signature in a custom cryptosuite (or re-signs with ed25519 under `eddsa-jcs-2022` for ed25519 attesters). Import: a VC from an accredited issuer can be wrapped as `ext.vc/1`, with the VC as evidence |
-| **XRPL DID (XLS-40)** | Attester profiles may publish keys and service endpoints as a DID document, referenced from the accreditation `URI` |
-| **ERC-8004 Validation Registry / EAS** | Responses from validators can be imported as statements of type `ext.validation/1` when the validator's address is linked to an accredited XRPL attester account |
+| **W3C Verifiable Credentials 2.0** | Export: `issuer` = `did:xrpl:<network>:<attester account>`; `credentialSubject` = `{id: engagement or subject, …claim}`; `validFrom` = `observedAt`; proof wraps our signature in a custom cryptosuite (or re-signs with ed25519 under `eddsa-jcs-2022` for ed25519 attesters). Import: a VC from a named issuer can be wrapped as `ext.vc/1`, with the VC as evidence |
+| **XRPL DID (XLS-40)** | Attester profiles may publish keys and service endpoints as a DID document, referenced from the credential `URI` when a credential exists |
+| **ERC-8004 Validation Registry / EAS** | Responses from validators can be imported as statements of type `ext.validation/1` when the validator's address is linked to an XRPL attester account the record names |
 | **Mastercard Verifiable Intent / AP2 mandates** | Treated as **evidence** attached to `party.mandate/1`. The co-signer checks our envelope, while the external credential is kept for issuer-side checks and disputes |
-| **KYA tokens (Skyfire, t54)** | Imported as `ext.kya/1` statements via an accredited bridge attester, so agent identity enters policy the same way as any other fact |
+| **KYA tokens (Skyfire, t54)** | Imported as `ext.kya/1` statements via a bridge attester the record names, so agent identity enters policy the same way as any other fact |
 
 ---
 
