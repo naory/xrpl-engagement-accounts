@@ -137,7 +137,7 @@ The open Batch is Payment (buyer, via BatchSigners), then `SignerListSet` (3/3/4
 | `dispute.refund` / `dispute.release` | Arbiter rules | arbiter + buyer / arbiter + seller | unchanged | `none`, `requires: "ruling"` | none |
 
 **Why the defaults are advisory.**
-- Arbiter + party already reaches 7, so V12 rejects declaring `ledger` (`packages/core/src/template.ts:315-325`).
+- Arbiter + party already reaches 7, so V12 rejects declaring `ledger` (`packages/core/src/template.ts:321-330`).
 - `signsStage` gives advisory stages a signed decision record and no ledger signature (`packages/cosigner/src/service.ts:1024-1032`, `:996`).
 - This is the same pattern as hotel's advisory `ruling.default` (`policies/hotel@2.0.0.json:435-436`; `packages/cosigner/src/hotel/flow.ts:430-442`).
 
