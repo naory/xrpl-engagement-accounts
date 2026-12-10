@@ -45,6 +45,19 @@ Product build-out already queued:
 - **Windows pack-smoke.** `scripts/pack-smoke.ts` spawns `npx`. A Windows CI job has to spawn `npx.cmd` instead. There is no Windows CI job today.
 - **Demo IOU currency code.** `eng open` labels its minted demo token `RLUSD`. Follow-up: use a distinct code such as `DMO` so the demo issuer cannot be read as RLUSD.
 
+## Platform track (XRPL only, no start date)
+
+A template-authoring guide for platforms, plus a validate-template check. It has no start date and no order relative to metered@1. This entry does not write the guide or the check.
+
+Exit criteria:
+
+- The guide walks through writing one template end to end.
+- The check rejects a bad schema.
+- The check rejects signer weights other than 3/3/4/2 with quorum 7 unless an override is explicitly declared. `shopping@1`'s quorum-2 owner wallet is the expected declared exception.
+- The check rejects an attester slot or statement type that isn't in the registry.
+- All five current templates pass: marketplace-escrow, procurement, job-escrow, asset-transfer, and shopping.
+- The guide repeats the trust disclosures and says plainly that the check cannot catch collusion between an attester and a party.
+
 ## Marketplace escrow follow-ups
 
 Not in v4.1.1. `marketplace-escrow@1` ships policy `pol_marketplace-escrow@1.1.0`, zero Tickets, and live timeout signing by the arbiter plus either party. Spec: [docs/specs/marketplace-escrow-at-1.md](docs/specs/marketplace-escrow-at-1.md).
