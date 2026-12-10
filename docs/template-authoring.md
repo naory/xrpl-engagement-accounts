@@ -102,4 +102,4 @@ The arbiter plus one party can move the funds. On this template that is buyer pl
 
 Missed deadlines are advisory only. The ledger checks the signer quorum. It does not check `shipBy`, `inspectBy`, or the meaning of `registry.transfer/1`.
 
-The validator cannot catch collusion between an attester and a party. A registry that colludes with the seller and posts `registry.transfer/1` makes the release path available. The check can only see that the slot is not a signer role and that the statement type is in the registry.
+The validator cannot catch collusion between an attester and a party. A registry that colludes with the seller and posts `registry.transfer/1` makes the release path available. The check can only see that the slot is not a signer role and that the statement type is in the registry. The platform picks the attesters. The buyer does not agree to that list.

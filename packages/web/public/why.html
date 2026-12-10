@@ -260,6 +260,7 @@ try {
         </div>
         <ul>
           <li><strong>The co-signer is the policy gate.</strong> On a normal close it signs only when the policy passes: payees, amounts, fee, and a clean close. It also keeps the deal’s timers and issues a signed notice when a default outcome falls due.</li>
+          <li><strong>Attesters are the platform’s choice.</strong> The platform picks the attesters. The buyer does not agree to that list.</li>
           <li><strong>The arbiter handles exceptions.</strong> It rules on disputes and signs missed-deadline defaults live, after checking the facts on its own validated-ledger read. Arbiter plus one party can move funds without the other party or the co-signer. That is the same kind of trust as a card network’s dispute arbiter, stated in the open. An arbiter must hold an accreditation credential and cannot be a party to the deal.</li>
           <li><strong>Liveness is disclosed.</strong> The arbiter is on the critical path for any timed-out deal, and a default also needs one party online to sign. The buyer can confirm receipt and close early at any time.</li>
         </ul>
@@ -281,7 +282,7 @@ try {
           <span class="ystat live">Verified on XRPL Testnet</span>
           <h3>Marketplace escrowed purchase</h3>
           <p class="id">marketplace-escrow@1 · flagship</p>
-          <p>A buyer’s agent buys an item from a seller. The full price is locked at open, under a signed mandate that names the seller and a maximum amount. A carrier named at open is the shipment attester, beside the policy co-signer and an accredited arbiter.</p>
+          <p>A buyer’s agent buys an item from a seller. The full price is locked at open, under a signed mandate that names the seller and a maximum amount. A carrier named at open is the shipment attester, beside the policy co-signer and an accredited arbiter. The platform picks the attesters. The buyer does not agree to that list.</p>
           <p><strong>Confirm.</strong> Buyer, seller, and co-signer sign together. The seller is paid the price minus the service fee, and any surplus goes back to the buyer.</p>
           <p><strong>shipBy missed.</strong> No receipted shipment, so the whole balance is swept back to the buyer. The arbiter signs that default with either party.</p>
           <p><strong>inspectBy, no dispute.</strong> The seller is paid the price minus the fee, and any surplus is swept back to the buyer. The arbiter signs that default with either party, and the payout still goes to the seller.</p>
@@ -291,7 +292,7 @@ try {
         <article class="why-case">
           <span class="ystat live">Built · job-escrow@1</span>
           <h3>One verified deliverable</h3>
-          <p>One job or bounty. The client funds the price. A named verifier posts an inspection certificate. A pass pays the provider the price less the fee. Any other result blocks automatic release, and a missed delivery refunds the client.</p>
+          <p>One job or bounty. The client funds the price. A named verifier posts an inspection certificate. A pass pays the provider the price less the fee. Any other result blocks automatic release, and a missed delivery refunds the client. The platform picks the attesters. The buyer does not agree to that list.</p>
         </article>
         <article class="why-case">
           <span class="ystat road">Design docs, no code</span>
@@ -312,7 +313,7 @@ try {
         <article class="why-case">
           <span class="ystat live">Built · asset-transfer@1</span>
           <h3>Domains, data, and license transfers</h3>
-          <p>A domain, dataset, code repository, or enterprise license changes hands over hours or days. A named registry posts the transfer record, and the seller cannot post it. A missed transfer refunds the buyer. A recorded transfer pays the seller the price less the fee. Neither side goes first on trust, and a contested transfer has a route to the arbiter. Built with no holdback: a second engagement for a holdback is not in this tree.</p>
+          <p>A domain, dataset, code repository, or enterprise license changes hands over hours or days. A named registry posts the transfer record, and the seller cannot post it. A missed transfer refunds the buyer. A recorded transfer pays the seller the price less the fee. Neither side goes first on trust, and a contested transfer has a route to the arbiter. Built with no holdback: a second engagement for a holdback is not in this tree. The platform picks the attesters. The buyer does not agree to that list.</p>
         </article>
       </div>
       <div class="why-not" style="margin-top:12px">
