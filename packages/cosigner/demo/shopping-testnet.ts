@@ -143,6 +143,17 @@ async function buyRlusd(client: Client, buyer: Wallet, issuer: string, value: st
   return { ok: true, hash }
 }
 
+/** Ripple Testnet RLUSD has no usable path. Other failures must surface as themselves. */
+function rlusdUnusable(e: unknown): boolean {
+  const err = e as { message?: unknown; data?: { engine_result?: unknown; error?: unknown; error_message?: unknown } }
+  const text = [err?.message, err?.data?.engine_result, err?.data?.error, err?.data?.error_message].map((v) => String(v ?? '')).join(' ').split('\n')[0]
+  return /no path for |over the 50 XRP cap|\btecPATH_DRY\b|\btecPATH_PARTIAL\b|\bterNO_RIPPLE\b|\btecNO_PATH\b|\bnoPath\b|path not found/i.test(text)
+}
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((item, i) => item === b[i])
+}
+
 function library(): { template: Template; policies: PolicyDoc[] } {
   const read = <T>(f: string) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')) as T
   return {
@@ -231,6 +242,7 @@ async function main(): Promise<void> {
     const first = await buyRlusd(client, owner, issuer, '8.00')
     if (!first.ok) throw new Error(first.reason)
   } catch (e) {
+    if (!rlusdUnusable(e)) throw e
     const why = (e as Error).message.split('\n')[0]
     log(`Ripple Testnet RLUSD was not usable (${why}). Fell back to a run-created issuer.`)
     results.issuerFallback = true
@@ -286,7 +298,7 @@ async function main(): Promise<void> {
   if (hOpen.r.final !== 'tesSUCCESS') throw new Error('happy open failed; stopping')
 
   const rOpen = await opened(refundId, refund, REFUND_FUND)
-  record('S2', 'open the unspent account', 'tesSUCCESS, quorum 2, zero Tickets, balance 2', `${rOpen.r.final}; quorum=${rOpen.quorum}; tickets=${rOpen.tickets}; balance=${rOpen.bal}`, rOpen.r.final === 'tesSUCCESS' && rOpen.quorum === 2 && rOpen.tickets === 0 && near(rOpen.bal, 2), { tx: rOpen.r.hash })
+  record('S2', 'open the unspent account', 'tesSUCCESS, quorum 2, weights 1/1/2, zero Tickets, balance 2', `${rOpen.r.final}; quorum=${rOpen.quorum}; weights=${rOpen.weights}; tickets=${rOpen.tickets}; balance=${rOpen.bal}`, rOpen.r.final === 'tesSUCCESS' && rOpen.quorum === 2 && rOpen.weights === '1/1/2' && rOpen.tickets === 0 && near(rOpen.bal, 2), { tx: rOpen.r.hash })
   if (rOpen.r.final !== 'tesSUCCESS') throw new Error('refund open failed; stopping')
 
   const { template, policies } = library()
@@ -313,7 +325,7 @@ async function main(): Promise<void> {
   const posted = await svc.ingest(happyId, category(classifier, happyId, merchant.address, 'retail.grocery')).then(() => 'receipted', (e) => (e as Error).message)
   record('S4', 'the named classifier posts groceries', 'receipted', posted, posted === 'receipted')
   const forbidden = await svc.ingest(happyId, category(classifier, happyId, other.address, 'gambling.casino')).then(() => 'receipted', (e) => (e as Error).message)
-  log(`gambling classification ${forbidden}`)
+  record('S4b', 'the named classifier posts gambling.casino', 'receipted', forbidden, forbidden === 'receipted')
 
   let seq = Number(((await retryCall(client, 'account_info', () => accountInfo(client, happy.address)))!.account_data as Json).Sequence)
   const payment = async (account: string, to: string, value: string, sequence: number): Promise<Json> => ({
@@ -337,7 +349,7 @@ async function main(): Promise<void> {
   record('S5', 'agent and co-signer pay the grocery merchant', 'SIGN, tesSUCCESS, merchant +2', `${spent.r.decision} ${spent.r.failing.join(',')}; ${settled?.final ?? 'not submitted'}; merchant +${merchantDelta}`, spent.r.decision === 'SIGN' && settled?.final === 'tesSUCCESS' && near(merchantDelta, 2), { tx: settled?.hash })
 
   const refused = await ask(happyId, await payment(happy.address, other.address, '1', seq + (settled?.final === 'tesSUCCESS' ? 1 : 0)))
-  record('S6', 'a payment to a shop outside the mandate categories', 'REFUSE SH2', `${refused.r.decision} ${refused.r.failing.join(',')}`, refused.r.decision === 'REFUSE' && refused.r.failing.includes('SH2'))
+  record('S6', 'a payment to a shop outside the mandate categories', 'REFUSE ["SH2"]', `${refused.r.decision} ${JSON.stringify(refused.r.failing)}`, refused.r.decision === 'REFUSE' && sameList(refused.r.failing, ['SH2']) && forbidden === 'receipted')
 
   log('waiting until both accounts can be deleted')
   await waitAged(client, [happy.address, refund.address])

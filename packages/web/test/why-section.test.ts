@@ -54,7 +54,7 @@ describe('why page', () => {
     expect(why).toContain('~0.2 XRP')
     expect(why).toContain('Trust model')
     expect(why).toContain('marketplace-escrow@1')
-    expect(why).toContain('SLA-backed agent jobs')
+    expect(why).toContain('One verified deliverable')
     expect(why).toContain('B2B trade and supplier invoices')
     expect(why).toContain('Metered cloud, GPU, and API commitments')
     expect(why).toContain('Bounties, audits, and milestones')
