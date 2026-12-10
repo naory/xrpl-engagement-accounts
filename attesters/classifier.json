@@ -1,0 +1,9 @@
+{
+  "slot": "classifier",
+  "class": "gate",
+  "kind": "CLASSIFICATION",
+  "statementTypes": ["merchant.category/1"],
+  "credential": "expiry-if-present",
+  "mayBeParty": false,
+  "status": "active"
+}

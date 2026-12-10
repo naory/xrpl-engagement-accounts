@@ -1,0 +1,9 @@
+{
+  "slot": "shipping",
+  "class": "delivery",
+  "kind": "SHIPPING",
+  "statementTypes": ["shipping.shipped/1", "shipping.delivered/1"],
+  "credential": "expiry-if-present",
+  "mayBeParty": false,
+  "status": "active"
+}

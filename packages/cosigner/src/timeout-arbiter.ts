@@ -1,6 +1,6 @@
 // Independent checks an arbiter runs before it signs a live timeout (spec §3.4).
 // The ledger argument is the arbiter's own validated read. The co-signer's notice is not trusted.
-import { parseAmount, verifyStatement, type Statement, type Template } from '@eng/core'
+import { accountKeyAuthorized, checkAttesterStatement, parseAmount, verifyStatement, type AttesterRegistry, type Statement, type Template } from '@eng/core'
 import { decide, type EngagementRecord, type LedgerSnapshot, type PolicyDoc } from '@eng/policy'
 import { unhex } from './xrpl-io.ts'
 
@@ -32,6 +32,10 @@ export interface ArbiterTimeoutInput {
    * `type` lets the arbiter refuse a presented set that leaves out a receipted delivery proof.
    */
   receipted?: ReadonlyMap<string, { receivedAt: string; attesterIsParty: boolean; signerPublicKey?: string; type?: string }>
+  /** The same registry register and ingest use. Absent skips the slot rule. */
+  attesters?: AttesterRegistry
+  /** Forward-only. A listed account fails check 5. */
+  attesterDeny?: readonly string[]
 }
 
 export type ArbiterTimeoutResult = { ok: true } | { ok: false; check: number; reason: string }
@@ -70,12 +74,9 @@ function receiptTime(receipt: Statement): number {
   return typeof at === 'string' ? Date.parse(at) : Number.NaN
 }
 
-/** Same rule as the policy pipeline: master key unless it is disabled, otherwise the current RegularKey. */
+/** Same rule as the policy pipeline: master key unless it is disabled, or the account's current RegularKey. */
 function keyAuthorized(ledger: LedgerSnapshot, account: string, signerAddress: string): boolean {
-  const a = ledger.accounts[account]
-  if (!a || !a.exists) return signerAddress === account
-  if (signerAddress === account) return !a.masterDisabled
-  return a.regularKey === signerAddress
+  return accountKeyAuthorized(account, signerAddress, ledger.accounts[account])
 }
 
 /**
@@ -118,12 +119,28 @@ export function verifyArbiterTimeout(input: ArbiterTimeoutInput): ArbiterTimeout
       if (anchor.type === proof.statementType && !presented.has(id)) return refuse(5, 'DELIVERY_PROOF_WITHHELD')
     }
   }
+  if (input.attesters) {
+    const deny = input.attesterDeny ?? []
+    for (const s of statements) {
+      const attester = s?.attester?.account
+      if (typeof attester !== 'string') continue
+      const named = Object.values(record.attesters ?? {}).some((terms) => terms.accounts?.includes(attester))
+      const proofType = Boolean(proof && s.type === proof.statementType)
+      if (!named && !proofType && !deny.includes(attester)) continue
+      const verdict = checkAttesterStatement(record, template, input.attesters, attester, s.type, deny)
+      if (!verdict.ok) {
+        return refuse(5, verdict.code === 'NOT_A_PARTY'
+          ? `NOT_A_PARTY: ${attester}`
+          : `a ${s.type} does not verify for a named ${proof?.attester ?? 'attester'} attester`)
+      }
+    }
+  }
   if (proof?.passField) {
     const named = new Set(record.attesters?.[proof.attester]?.accounts ?? [])
     for (const s of statements) {
       if (s.type !== proof.statementType) continue
       const v = verifyStatement(s)
-      if (!v.ok || !named.has(s.attester.account) || v.signerAddress !== s.attester.account) continue
+      if (!v.ok || !named.has(s.attester.account) || !keyAuthorized(ledger, s.attester.account, v.signerAddress)) continue
       const claim = s.claim as Record<string, unknown> | undefined
       if (!claim || claim[proof.passField] !== proof.passValue) return refuse(5, 'VERIFICATION_FAILED')
     }
@@ -161,7 +178,7 @@ export function verifyArbiterTimeout(input: ArbiterTimeoutInput): ArbiterTimeout
   for (const s of statements) {
     if (s.type !== proof.statementType) continue
     const v = verifyStatement(s)
-    if (!v.ok || !attesters.has(s.attester.account) || v.signerAddress !== s.attester.account) return refuse(5, `a ${proof.statementType} does not verify for a named ${proof.attester} attester`)
+    if (!v.ok || !attesters.has(s.attester.account) || !keyAuthorized(ledger, s.attester.account, v.signerAddress)) return refuse(5, `a ${proof.statementType} does not verify for a named ${proof.attester} attester`)
   }
 
   const allowed = new Set([record.parties.principal, record.parties.counterparty, record.fee?.to].filter((a): a is string => typeof a === 'string'))

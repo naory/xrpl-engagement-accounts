@@ -1,4 +1,6 @@
+export * from './account-key.ts'
 export * from './amount.ts'
+export * from './attesters.ts'
 export * from './invoice.ts'
 export * from './jcs.ts'
 export * from './signer.ts'

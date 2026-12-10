@@ -16,8 +16,13 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist", "LICENSE", "README.md"],
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
   "dependencies": {
+    "ripple-address-codec": "5.0.1",
     "ripple-binary-codec": "2.11.0",
     "ripple-keypairs": "^3.1.0"
   }

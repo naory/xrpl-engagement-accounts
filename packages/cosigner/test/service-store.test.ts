@@ -6,9 +6,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import xrpl from 'xrpl'
-import { documentHash, localSigner, type Statement } from '@eng/core'
+import { fileURLToPath } from 'node:url'
+import { documentHash, loadAttesterRegistry, localSigner, type Statement } from '@eng/core'
 import { CosignerService, FixtureLedgerSource, MemoryStateStore, SqliteStateStore, combine, type CosignerOptions, type SnapshotRequest, type StateStore, type TickResult, type StoreSnapshot, type StoreTx } from '@eng/cosigner'
-import { layerHash, type LedgerSnapshot } from '@eng/policy'
+import { layerHash, REGISTRY, type LedgerSnapshot } from '@eng/policy'
 import {
   W, b1Approval, b1Engagement, b1Invoice, b1Ledger, b1Mandate, b1Payment, checkin, guestCheckin, historyEntry, hotel2Close, hotel2Confirmation, hotel2Engagement, hotel2Ledger, hotel2Mandate, memo, policies, templates,
 } from '../../policy/test/fixtures.ts'
@@ -84,7 +85,16 @@ describe('CosignerService write-through', () => {
     expect(e.record).toEqual({ consumed: [], ...b1Engagement() })
     expect(e.closed).toBe(false)
     const tplLayer = policies.procurement
-    expect(e.pins).toEqual({ layerHashes: [layerHash(policies.baseline), layerHash(tplLayer)], templateId: templates.procurement.templateId, templateHash: documentHash(templates.procurement) })
+    const slots = loadAttesterRegistry(fileURLToPath(new URL('../../../attesters/', import.meta.url)), {
+      statementTypes: Object.keys(REGISTRY),
+      selfAttest: Object.fromEntries(Object.entries(REGISTRY).map(([type, meta]) => [type, meta.selfAttest])),
+    }).slots
+    expect(e.pins).toEqual({
+      layerHashes: [layerHash(policies.baseline), layerHash(tplLayer)],
+      templateId: templates.procurement.templateId,
+      templateHash: documentHash(templates.procurement),
+      attesterHashes: { approver: documentHash(slots.approver), vendor: documentHash(slots.vendor) },
+    })
   })
 
   it('ingest persists the statement with its receipt', async () => {

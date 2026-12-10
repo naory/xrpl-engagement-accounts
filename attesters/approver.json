@@ -1,0 +1,9 @@
+{
+  "slot": "approver",
+  "class": "gate",
+  "kind": "APPROVER",
+  "statementTypes": ["approval.payment/1"],
+  "credential": "expiry-if-present",
+  "mayBeParty": false,
+  "status": "active"
+}

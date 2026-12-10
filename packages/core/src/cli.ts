@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { REGISTRY } from '@eng/policy'
+import { loadAttesterRegistry, type AttesterRegistry } from './attesters.ts'
 import { validateTemplate, type Template } from './template.ts'
 
 /** Params of the policy named by template.policyRef (`policyId@version`), if that file is in policies/. */
@@ -25,6 +26,15 @@ if (cmd !== 'validate-template' || files.length === 0) {
   console.error('usage: validate-template [--authoring] <template.json> [...]')
   process.exit(2)
 }
+const statementTypes = Object.keys(REGISTRY)
+const selfAttest = Object.fromEntries(Object.entries(REGISTRY).map(([type, meta]) => [type, meta.selfAttest]))
+let attesterRegistry: AttesterRegistry
+try {
+  attesterRegistry = loadAttesterRegistry(path.resolve(path.dirname(files[0]), '..', 'attesters'), { statementTypes, selfAttest })
+} catch (e) {
+  console.error((e as Error).message)
+  process.exit(1)
+}
 let failed = 0
 for (const f of files) {
   let t: Template
@@ -42,7 +52,9 @@ for (const f of files) {
     r = validateTemplate(t, {
       preCreateFundingDrops: 25_000_000n,
       policyParams: policyParamsFor(f, t),
-      ...(authoring ? { authoring: true, registry: Object.keys(REGISTRY) } : {}),
+      registry: statementTypes,
+      attesterRegistry,
+      ...(authoring ? { authoring: true } : {}),
     })
   } catch (e) {
     // A shape the schema check does not cover yet: report it on this file and go on to the next.

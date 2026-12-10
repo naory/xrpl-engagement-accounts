@@ -1,0 +1,9 @@
+{
+  "slot": "courier",
+  "class": "delivery",
+  "kind": "COURIER",
+  "statementTypes": ["shipping.delivered/1"],
+  "credential": "expiry-if-present",
+  "mayBeParty": false,
+  "status": "active"
+}

@@ -1,7 +1,7 @@
 // Statement verification pipeline (docs/spec/attestations.md §10.1). Deterministic at the pinned
 // ledger. M1 scope: steps 1–3 and 5–12; anchoring (step 4) is recorded as "unanchored → evaluation
 // ledger is the trust ledger", which is the spec's rule for statements without an anchor.
-import { verifyStatement, type Statement } from '@eng/core'
+import { accountKeyAuthorized, verifyStatement, type Statement } from '@eng/core'
 import type { EngagementRecord, LedgerSnapshot, StatementRejection } from './types.ts'
 
 export interface TypeMeta {
@@ -57,11 +57,7 @@ export interface PipelineResult {
 }
 
 function keyAuthorized(ledger: LedgerSnapshot, account: string, signerAddress: string): boolean {
-  const a = ledger.accounts[account]
-  // An account that doesn't exist on the ledger can still sign with its master key (as multisig signers do).
-  if (!a || !a.exists) return signerAddress === account
-  if (signerAddress === account) return !a.masterDisabled
-  return a.regularKey === signerAddress
+  return accountKeyAuthorized(account, signerAddress, ledger.accounts[account])
 }
 
 function credentialValid(ledger: LedgerSnapshot, issuer: string, subject: string, type: string): boolean {
@@ -83,9 +79,10 @@ export interface ReceiptAnchor {
 }
 
 /**
- * AttesterTerms type allowlist. An account named by no entry is unrestricted here. An account named
- * by several entries may post a type when any of those entries allows it (an entry with no `types`
- * allows every type).
+ * AttesterTerms type allowlist used by decide(). An account named by no entry is unrestricted here.
+ * An account named by several entries may post a type when any of those entries allows it.
+ * An entry with no `types` allows every type. ingest() applies the attester registry before this:
+ * there, a missing `types` list is the registry entry's statementTypes, not every type.
  */
 export function attesterTypeAllowed(attesters: EngagementRecord['attesters'], account: string, type: string): boolean {
   const named = Object.values(attesters ?? {}).filter((t) => t.accounts?.includes(account))

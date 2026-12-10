@@ -3,7 +3,9 @@
 // arbiter cases keep that statement too and only retarget the proof the engine checks.
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { localSigner, signStatement, type Statement, type Template } from '@eng/core'
+import { fileURLToPath } from 'node:url'
+import { loadAttesterRegistry, localSigner, signStatement, type AttesterRegistry, type Statement, type Template } from '@eng/core'
+import { REGISTRY } from '@eng/policy'
 import { CosignerService, FixtureLedgerSource } from '@eng/cosigner'
 import { arbiterAccreditation, wallet, LEDGER_INDEX, W } from '../../policy/test/fixtures.ts'
 import type { EngagementRecord, LedgerSnapshot, PolicyDoc } from '@eng/policy'
@@ -54,6 +56,11 @@ function record(attesters: EngagementRecord['attesters']): EngagementRecord {
   }
 }
 
+const courierRegistry = (): AttesterRegistry => loadAttesterRegistry(fileURLToPath(new URL('./fixtures/courier-attesters/', import.meta.url)), {
+  statementTypes: Object.keys(REGISTRY),
+  selfAttest: Object.fromEntries(Object.entries(REGISTRY).map(([type, meta]) => [type, meta.selfAttest])),
+})
+
 const courierTerms = { accounts: [courier.address], kind: 'COURIER', types: ['shipping.delivered/1'] }
 const carrierTerms = { accounts: [carrier.address], kind: 'SHIPPING', types: ['shipping.shipped/1'] }
 
@@ -102,7 +109,7 @@ function stmt(signer: { address: string; publicKey: string; privateKey: string }
 function service(template: Template, closeTime: string, creds?: LedgerSnapshot['credentials']) {
   const source = new FixtureLedgerSource(snap(closeTime, creds))
   const svc = new CosignerService({
-    signer: localSigner(W.cosigner), source, templates: [template], policies: [baseline12, policy],
+    signer: localSigner(W.cosigner), source, templates: [template], policies: [baseline12, policy], attesters: courierRegistry(),
   })
   return { svc, source }
 }
@@ -127,7 +134,7 @@ describe('deliveryProof is read from the template', () => {
     cred.expiration = '2026-11-10T23:59:59Z'
     const expired = new CosignerService({
       signer: localSigner(W.cosigner), source: new FixtureLedgerSource(early),
-      templates: [proofOnly()], policies: [baseline12, policy],
+      templates: [proofOnly()], policies: [baseline12, policy], attesters: courierRegistry(),
     })
     await expect(expired.register(record({ courier: courierTerms }), mandate())).rejects.toThrow(/INVALID_TERMS: ENG\/ATTESTER\/COURIER credential/)
 
@@ -137,7 +144,7 @@ describe('deliveryProof is read from the template', () => {
     ])
     const ignored = new CosignerService({
       signer: localSigner(W.cosigner), source: new FixtureLedgerSource(shippingCred),
-      templates: [proofOnly()], policies: [baseline12, policy],
+      templates: [proofOnly()], policies: [baseline12, policy], attesters: courierRegistry(),
     })
     await expect(ignored.register(record({ courier: courierTerms }), mandate())).resolves.toMatchObject({ ok: true })
   })

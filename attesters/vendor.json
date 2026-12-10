@@ -1,0 +1,8 @@
+{
+  "slot": "vendor",
+  "class": "gate",
+  "statementTypes": ["party.invoice/1"],
+  "credential": "none",
+  "mayBeParty": true,
+  "status": "active"
+}

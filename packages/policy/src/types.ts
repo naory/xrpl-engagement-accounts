@@ -40,8 +40,9 @@ export interface AttesterTerms {
   accreditors?: string[]
   kind?: string
   /**
-   * Statement types this named attester may post. Absent means no extra restriction, so records
-   * that predate the field are unchanged.
+   * Statement types this named attester may post. A present list may only narrow the slot's
+   * registry types. Absent at ingest means that slot's statementTypes. decide() still treats
+   * absent as no extra restriction, because it only reads statements ingest already accepted.
    */
   types?: string[]
 }
