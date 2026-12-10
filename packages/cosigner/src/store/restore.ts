@@ -10,7 +10,7 @@ export type Pins = StoredEngagement['pins']
 /**
  * The pins a registration records: its resolved layers' hashes (baseline first), its template's hash,
  * and the hash of each attester-registry entry the deal names. The attester hashes are for audit.
- * `resolvePins` does not compare them, so editing or deprecating a slot does not quarantine an open deal.
+ * `resolvePins` does not compare them, so editing or deprecating a slot does not quarantine an open deal. A changed or missing slot logs `attester_registry_drift` (warn only).
  */
 export function pinsOf(layers: PolicyDoc[], template: Template, record?: { attesters?: Record<string, unknown> }, registry?: AttesterRegistry): Pins {
   const pins: Pins = { layerHashes: layers.map(layerHash), templateId: template.templateId, templateHash: documentHash(template) }

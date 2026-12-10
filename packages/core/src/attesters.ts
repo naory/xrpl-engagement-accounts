@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { isValidClassicAddress } from 'ripple-address-codec'
+import { documentHash } from './statement.ts'
 
 const SLOT_NAME = /^[a-z][a-zA-Z0-9]*$/
 const KIND_NAME = /^[A-Z][A-Z0-9_]*$/
@@ -172,6 +173,35 @@ export function loadAttesterRegistry(dir: string, opts: AttesterRegistryOptions 
   }
   if (Object.keys(slots).length === 0) throw new Error(`attester registry ${dir} has no slots`)
   return { slots }
+}
+
+export interface AttesterRegistryDrift {
+  slot: string
+  pinned: string
+  /** `documentHash` of the loaded slot, or `"missing"` when that slot file is gone. */
+  current: string | 'missing'
+}
+
+/**
+ * A deal's pinned attester hashes against the loaded registry. The hash is `documentHash` of the slot
+ * object, the same hash stored at register. No pin map (a legacy deal) is no drift. Does not throw.
+ */
+export function attesterRegistryDrift(pinned: Record<string, string> | undefined, registry: AttesterRegistry): AttesterRegistryDrift[] {
+  if (pinned == null || typeof pinned !== 'object' || Array.isArray(pinned)) return []
+  const slots = registry?.slots ?? {}
+  const out: AttesterRegistryDrift[] = []
+  for (const slot of Object.keys(pinned).sort()) {
+    const hash = pinned[slot]
+    if (typeof hash !== 'string') continue
+    const entry = slots[slot]
+    if (!entry) {
+      out.push({ slot, pinned: hash, current: 'missing' })
+      continue
+    }
+    const current = documentHash(entry)
+    if (current !== hash) out.push({ slot, pinned: hash, current })
+  }
+  return out
 }
 
 /** Deployment deny-list. Missing file means nobody is denied. Accounts are classic addresses, with no duplicates. */

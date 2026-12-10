@@ -10,7 +10,7 @@ export interface StoredEngagement {
     layerHashes: string[]
     templateId: string
     templateHash: string
-    /** Hash of each attester-registry entry the deal named. Audit only: a later registry edit does not quarantine. */
+    /** Hash of each attester-registry entry the deal named. Audit only: a later registry edit does not quarantine. The co-signer logs attester_registry_drift. */
     attesterHashes?: Record<string, string>
   }
   closed: boolean

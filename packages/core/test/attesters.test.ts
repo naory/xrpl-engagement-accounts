@@ -5,7 +5,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { REGISTRY } from '@eng/policy'
-import { loadAttesterDenyList, loadAttesterRegistry } from '../src/attesters.ts'
+import { documentHash } from '../src/statement.ts'
+import { attesterRegistryDrift, loadAttesterDenyList, loadAttesterRegistry } from '../src/attesters.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const opts = {
@@ -22,6 +23,10 @@ function dirWith(files: Record<string, unknown>): string {
 const shipping = {
   slot: 'shipping', class: 'delivery', kind: 'SHIPPING', statementTypes: ['shipping.shipped/1'],
   credential: 'expiry-if-present', mayBeParty: false, status: 'active',
+}
+const vendor = {
+  slot: 'vendor', class: 'gate', statementTypes: ['party.invoice/1'],
+  credential: 'none', mayBeParty: true, status: 'active',
 }
 
 describe('attester registry files', () => {
@@ -46,5 +51,23 @@ describe('attester registry files', () => {
       'a.json': shipping,
       'b.json': { ...shipping, slot: 'shipping' },
     }), opts)).toThrow(/already registered/)
+  })
+})
+
+describe('attester registry drift', () => {
+  it('names a changed slot, a missing slot, and stays empty when the pin still matches', () => {
+    const registry = loadAttesterRegistry(dirWith({ 'shipping.json': shipping, 'vendor.json': vendor }), opts)
+    const pinned = { shipping: documentHash(registry.slots.shipping) }
+    expect(attesterRegistryDrift(pinned, registry)).toEqual([])
+    expect(attesterRegistryDrift(undefined, registry)).toEqual([])
+    const edited = loadAttesterRegistry(dirWith({
+      'shipping.json': { ...shipping, status: 'deprecated' },
+      'vendor.json': vendor,
+    }), opts)
+    const current = documentHash(edited.slots.shipping)
+    expect(current).not.toBe(pinned.shipping)
+    expect(attesterRegistryDrift(pinned, edited)).toEqual([{ slot: 'shipping', pinned: pinned.shipping, current }])
+    const gone = loadAttesterRegistry(dirWith({ 'vendor.json': vendor }), opts)
+    expect(attesterRegistryDrift(pinned, gone)).toEqual([{ slot: 'shipping', pinned: pinned.shipping, current: 'missing' }])
   })
 })

@@ -1,9 +1,10 @@
 // Runtime attester registry: the validator and the co-signer and the arbiter agree,
 // and each register/ingest rule has a case.
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   attesterSlotAllowsParty, checkAttesterStatement, documentHash, loadAttesterRegistry, localSigner, signStatement, validateTemplate,
   type AttesterRegistry, type AttesterSlot, type Statement, type Template,
@@ -471,6 +472,147 @@ describe('R6 pins', () => {
     const again = record({ engagementId: 'eng_attester_new' })
     await expect(reopened.register(again, mandate('eng_attester_new'))).rejects.toThrow(/not an active attester slot/)
     await reopened.close()
+  })
+})
+
+describe('attester registry drift', () => {
+  const shippingFile = {
+    slot: 'shipping', class: 'delivery', kind: 'SHIPPING', statementTypes: ['shipping.shipped/1'],
+    credential: 'expiry-if-present', mayBeParty: false, status: 'active',
+  }
+  const vendorFile = {
+    slot: 'vendor', class: 'gate', statementTypes: ['party.invoice/1'],
+    credential: 'none', mayBeParty: true, status: 'active',
+  }
+
+  function put(dir: string, name: string, body: unknown): void {
+    fs.writeFileSync(path.join(dir, name), `${JSON.stringify(body)}\n`)
+  }
+
+  function load(dir: string): AttesterRegistry {
+    return loadAttesterRegistry(dir, { statementTypes, selfAttest })
+  }
+
+  function warnings(spy: { mock: { calls: unknown[][] } }): Array<Record<string, unknown>> {
+    return spy.mock.calls.flatMap((call) => {
+      const text = String(call[0])
+      if (!text.includes('attester_registry_drift')) return []
+      return [JSON.parse(text) as Record<string, unknown>]
+    })
+  }
+
+  async function registered(dir: string): Promise<{ store: MemoryStateStore; hash: string }> {
+    const registry = load(dir)
+    const store = new MemoryStateStore()
+    const { svc } = service('2026-11-02T12:00:00Z', { registry, store })
+    await svc.register(record(), mandate())
+    await svc.close()
+    return { store, hash: documentHash(registry.slots.shipping) }
+  }
+
+  function reopen(store: MemoryStateStore, registry: AttesterRegistry) {
+    const source = new FixtureLedgerSource(snap('2026-11-02T12:00:00Z'))
+    return CosignerService.open({
+      signer: localSigner(W.cosigner), source, templates: [template], policies: [baseline, policy],
+      attesters: registry, store,
+    })
+  }
+
+  it('warns with the old and new hash when a slot file changes, and the statement is still receipted', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'attester-drift-'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      put(dir, 'shipping.json', shippingFile)
+      put(dir, 'vendor.json', vendorFile)
+      const { store, hash } = await registered(dir)
+      put(dir, 'shipping.json', { ...shippingFile, status: 'deprecated' })
+      const next = load(dir)
+      const current = documentHash(next.slots.shipping)
+      expect(current).not.toBe(hash)
+      const reopened = await reopen(store, next)
+      expect(warnings(warn)).toEqual([{
+        level: 'warn', msg: 'attester_registry_drift', engagementId: ENG, slot: 'shipping', pinned: hash, current,
+      }])
+      await expect(reopened.register(record(), mandate())).resolves.toMatchObject({ ok: true })
+      const proof = ship(carrier, 'drift-edited')
+      await expect(reopened.ingest(ENG, proof)).resolves.toMatchObject({
+        statement: expect.objectContaining({ type: 'cosigner.receipt/1' }),
+      })
+      await reopened.ingest(ENG, proof)
+      expect(warnings(warn)).toHaveLength(1)
+      expect(reopened.statements(ENG)).toHaveLength(1)
+      await reopened.close()
+    } finally {
+      warn.mockRestore()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('warns missing when a slot file is deleted, and the deal still restores', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'attester-drift-'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      put(dir, 'shipping.json', shippingFile)
+      put(dir, 'vendor.json', vendorFile)
+      const { store, hash } = await registered(dir)
+      fs.unlinkSync(path.join(dir, 'shipping.json'))
+      const next = load(dir)
+      expect(next.slots.shipping).toBeUndefined()
+      const reopened = await reopen(store, next)
+      expect(warnings(warn)).toEqual([{
+        level: 'warn', msg: 'attester_registry_drift', engagementId: ENG, slot: 'shipping', pinned: hash, current: 'missing',
+      }])
+      expect(reopened.engagement(ENG)?.engagementId).toBe(ENG)
+      await expect(reopened.ingest(ENG, ship(carrier, 'drift-missing'))).resolves.toMatchObject({
+        statement: expect.objectContaining({ type: 'cosigner.receipt/1' }),
+      })
+      await reopened.close()
+    } finally {
+      warn.mockRestore()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('logs nothing when the pinned slot still matches, including a legacy deal with no attester hashes', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'attester-drift-'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      put(dir, 'shipping.json', shippingFile)
+      put(dir, 'vendor.json', vendorFile)
+      const registry = load(dir)
+      const store = new MemoryStateStore()
+      const { svc } = service('2026-11-02T12:00:00Z', { registry, store })
+      await svc.register(record(), mandate())
+      expect(warnings(warn)).toEqual([])
+      await svc.close()
+
+      const same = await reopen(store, load(dir))
+      expect(warnings(warn)).toEqual([])
+      const proof = ship(carrier, 'drift-same')
+      await expect(same.ingest(ENG, proof)).resolves.toMatchObject({
+        statement: expect.objectContaining({ type: 'cosigner.receipt/1' }),
+      })
+      await same.ingest(ENG, proof)
+      expect(warnings(warn)).toEqual([])
+      await same.close()
+
+      const legacyStore = new MemoryStateStore()
+      const legacySvc = service('2026-11-02T12:00:00Z', { registry: load(dir), store: legacyStore }).svc
+      await legacySvc.register(record(), mandate())
+      await legacySvc.close()
+      const saved = (await legacyStore.loadAll()).engagements[0]
+      delete saved.pins.attesterHashes
+      await legacyStore.transaction((tx) => tx.putEngagement(saved))
+      const legacy = await reopen(legacyStore, load(dir))
+      expect(warnings(warn)).toEqual([])
+      await expect(legacy.ingest(ENG, ship(carrier, 'drift-legacy'))).resolves.toMatchObject({
+        statement: expect.objectContaining({ type: 'cosigner.receipt/1' }),
+      })
+      await legacy.close()
+    } finally {
+      warn.mockRestore()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 
