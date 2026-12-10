@@ -555,7 +555,7 @@ export class CosignerService {
     if (Number.isNaN(issued) || received - issued > MAX_ISSUE_LAG_SECS * 1000) throw new Error(`STALE_ISSUED: issued ${s.issuedAt}, received ${ledger.closeTime}`)
     this.checkSequence(st, s, assets, ledger)
     // Key authorization, role, binding and time checks of the policy pipeline, at the receipt ledger.
-    const rejected = verifyStatements([s], st.record, ledger).rejected[0]
+    const rejected = verifyStatements([s], st.record, ledger, undefined, st.template.attestationWindows, this.attesterRegistry).rejected[0]
     if (rejected) throw new Error(`REJECTED: ${rejected.code}`)
 
     const receipt: Receipt = {
@@ -1094,6 +1094,7 @@ export class CosignerService {
       stage: req.stage, proposedTx: tx, engagement, template: st.template, layers: st.layers,
       mandate: st.mandate, statements, ledger, receipted: this.receiptAnchors(st),
       inflight: mine.map(({ decisionId, txHash, lastLedgerSequence, payouts }) => ({ decisionId, txHash, lastLedgerSequence, payouts })),
+      attesterRegistry: this.attesterRegistry,
     })
     const d: Decision = notReceipted.length ? { ...decided, statementsRejected: [...notReceipted, ...decided.statementsRejected] } : decided
 

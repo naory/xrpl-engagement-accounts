@@ -38,7 +38,7 @@ export interface AttesterRegistry {
 export interface AttesterRegistryOptions {
   /** Statement-type registry keys. Every slot type must be one of these. */
   statementTypes?: readonly string[]
-  /** selfAttest for those types. Delivery slots may list only `never`, and `mayBeParty` cannot be true for a `never` type. */
+  /** selfAttest for those types. A delivery slot may list only `never`, and cannot set `mayBeParty`. */
   selfAttest?: Readonly<Record<string, SelfAttest>>
 }
 
@@ -146,9 +146,6 @@ function readSlot(file: string, raw: unknown, opts: AttesterRegistryOptions): At
     status: raw.status as AttesterStatus,
   }
   if (entry.class === 'delivery' && entry.mayBeParty) fail(file, 'a delivery slot cannot set mayBeParty true')
-  if (entry.mayBeParty && opts.selfAttest) {
-    for (const type of statementTypes) if (opts.selfAttest[type] === 'never') fail(file, `mayBeParty cannot be true for ${type}`)
-  }
   if (entry.class === 'delivery' && opts.selfAttest) {
     for (const type of statementTypes) {
       const rule = opts.selfAttest[type]
@@ -212,7 +209,7 @@ function activeDelivery(registry: AttesterRegistry, slot: unknown): AttesterSlot
  */
 export function checkDeliveryProof(proof: DeliveryProofTerms, registry: AttesterRegistry, statementTypes: readonly string[]): DeliveryProofResult {
   const entry = activeDelivery(registry, proof.attester)
-  if (!entry) return { ok: false, message: `deliveryProof.attester: ${JSON.stringify(proof.attester ?? null)} is not an attester slot` }
+  if (!entry || entry.mayBeParty) return { ok: false, message: `deliveryProof.attester: ${JSON.stringify(proof.attester ?? null)} is not an attester slot` }
   const known = new Set(statementTypes)
   if (typeof proof.statementType !== 'string' || !known.has(proof.statementType)) {
     return { ok: false, message: `deliveryProof.statementType: ${JSON.stringify(proof.statementType ?? null)} is not in the registry` }
@@ -283,7 +280,8 @@ export function checkAttesterTerms(
       if (seen.has(account)) return invalid(`record.attesters.${slot}.accounts lists ${account} more than once`)
       seen.add(account)
       if (!isValidClassicAddress(account)) return invalid(`record.attesters.${slot}.accounts ${JSON.stringify(account)} is not a classic address`)
-      if (forbidden.has(account)) return invalid(`record.attesters.${slot} account ${account} is a party, the fee account, or deleteTo`)
+      // mayBeParty skips the party, fee, and deleteTo refusal. A delivery slot never gets that skip.
+      if ((entry.class === 'delivery' || !entry.mayBeParty) && forbidden.has(account)) return invalid(`record.attesters.${slot} account ${account} is a party, the fee account, or deleteTo`)
     }
     if (attesters[slot]?.types !== undefined) {
       const types = stringList(attesters[slot]?.types)
@@ -316,7 +314,8 @@ export function checkAttesterTerms(
   return { ok: true }
 }
 
-function namedTypes(record: AttesterTermsRecord, registry: AttesterRegistry, account: string): string[] | undefined {
+/** Types this account may sign. A missing `types` list is the registry entry's `statementTypes`. Undefined when the account is not named. */
+export function effectiveAttesterTypes(record: AttesterTermsRecord, registry: AttesterRegistry, account: string): string[] | undefined {
   const slots = Object.entries(record.attesters ?? {}).filter(([, terms]) => stringList(terms?.accounts)?.includes(account))
   if (slots.length === 0) return undefined
   const out = new Set<string>()
@@ -325,6 +324,23 @@ function namedTypes(record: AttesterTermsRecord, registry: AttesterRegistry, acc
     for (const type of listed) out.add(type)
   }
   return [...out]
+}
+
+/**
+ * True when every slot that names this account and allows this type has `mayBeParty`.
+ * A delivery slot never does, even if its entry wrongly sets the flag.
+ */
+export function attesterSlotAllowsParty(record: AttesterTermsRecord, registry: AttesterRegistry, account: string, type: string): boolean {
+  let allowed = false
+  for (const [name, terms] of Object.entries(record.attesters ?? {})) {
+    if (!stringList(terms?.accounts)?.includes(account)) continue
+    const entry = registry.slots[name]
+    const list = terms?.types !== undefined ? stringList(terms.types) ?? [] : entry?.statementTypes ?? []
+    if (!list.includes(type)) continue
+    if (!entry?.mayBeParty || entry.class === 'delivery') return false
+    allowed = true
+  }
+  return allowed
 }
 
 /**
@@ -347,7 +363,7 @@ export function checkAttesterStatement(
     const accounts = stringList(record.attesters?.[slot]?.accounts) ?? []
     if (!accounts.includes(account)) return { ok: false, code: 'TYPE_NOT_ALLOWED', reason: `${type} is not in this attester's types` }
   }
-  const types = namedTypes(record, registry, account)
+  const types = effectiveAttesterTypes(record, registry, account)
   if (types && !types.includes(type)) return { ok: false, code: 'TYPE_NOT_ALLOWED', reason: `${type} is not in this attester's types` }
   return { ok: true }
 }

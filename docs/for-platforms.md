@@ -10,7 +10,7 @@ There is no mainnet deployment in this repository. `cosigner:local` accepts only
 
 The indexer is planned (`Indexer` (`docs/SCOPE.md:67`)). The arbiter service is planned (`Arbiter` (`docs/SCOPE.md:66`)). The `engagement` x402 scheme is planned (`engagement` (`docs/SCOPE.md:68`)). The facilitator store and the open-stage rules are planned (`Facilitator` (`docs/SCOPE.md:65`)). Sponsored accounts, on-ledger cosign, and Smart Escrows are Research (`Research` (`docs/SCOPE.md:69`)).
 
-`settle.ruling` is not enforced by the co-signer. Its `enforcement` is `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` does not sign an outcome whose enforcement is `none` (`signsStage` (`packages/cosigner/src/service.ts:1138`), `enforcement` (`packages/cosigner/src/service.ts:1141`)).
+`settle.ruling` is not enforced by the co-signer. Its `enforcement` is `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` does not sign an outcome whose enforcement is `none` (`signsStage` (`packages/cosigner/src/service.ts:1139`), `enforcement` (`packages/cosigner/src/service.ts:1142`)).
 
 A stay of 15 nights or more is not refused at registration. `registerLocked` rejects the terms only when `stayTermsFindings` returns a problem (`stayTermsFindings` (`packages/cosigner/src/service.ts:1627-1662`)). The 14-night cap and the Ticket figures are in [Per-deal costs](costs.md) (`stayTermsFindings` (`docs/costs.md:17`)).
 
@@ -42,7 +42,7 @@ The co-signer reads `MemoType` and stores the memo only when that type decodes t
 
 The arbiter in the hotel demo is a key. The script funds an account, and that account signs (`arbiter` (`packages/cosigner/demo/hotel-testnet.ts:112`)). No arbiter-service package is shipped; the component is planned (`Arbiter` (`docs/SCOPE.md:66`)).
 
-`ruling` closes with the arbiter and one party (`ruling` (`packages/cosigner/src/hotel/flow.ts:433`)). It multisigns those two keys (`multisignBlob` (`packages/cosigner/src/hotel/flow.ts:439`)) and submits that blob (`submit` (`packages/cosigner/src/hotel/flow.ts:441`)). `settle.ruling` has `enforcement` `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` skips an outcome whose `enforcement` is `none` (`signsStage` (`packages/cosigner/src/service.ts:1138`), `enforcement` (`packages/cosigner/src/service.ts:1141`)).
+`ruling` closes with the arbiter and one party (`ruling` (`packages/cosigner/src/hotel/flow.ts:433`)). It multisigns those two keys (`multisignBlob` (`packages/cosigner/src/hotel/flow.ts:439`)) and submits that blob (`submit` (`packages/cosigner/src/hotel/flow.ts:441`)). `settle.ruling` has `enforcement` `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` skips an outcome whose `enforcement` is `none` (`signsStage` (`packages/cosigner/src/service.ts:1139`), `enforcement` (`packages/cosigner/src/service.ts:1142`)).
 
 ## Who holds which keys
 

@@ -148,7 +148,7 @@ export function verifyArbiterTimeout(input: ArbiterTimeoutInput): ArbiterTimeout
 
   const decision = decide({
     stage: outcome, proposedTx: tx, engagement: record, template, layers, mandate: null,
-    statements, ledger, inflight: [], receipted: input.receipted,
+    statements, ledger, inflight: [], receipted: input.receipted, attesterRegistry: input.attesters,
   })
   if (decision.decision !== 'SIGN') return refuse(2, decision.failing.join(',') || 'REFUSE')
 

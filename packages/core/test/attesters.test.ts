@@ -31,6 +31,8 @@ describe('attester registry files', () => {
     expect(registry.slots.shipping.statementTypes).toEqual(['shipping.shipped/1', 'shipping.delivered/1'])
     expect(registry.slots.vendor.credential).toBe('none')
     expect(registry.slots.vendor.mayBeParty).toBe(true)
+    expect(registry.slots.approver.mayBeParty).toBe(true)
+    expect(registry.slots.classifier.mayBeParty).toBe(false)
     expect(registry.slots.approver.kind).toBe('APPROVER')
     expect(loadAttesterDenyList(path.join(root, 'attesters'))).toEqual([])
     expect(registry.slots.courier).toBeUndefined()

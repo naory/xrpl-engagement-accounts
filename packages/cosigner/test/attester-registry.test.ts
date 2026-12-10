@@ -11,7 +11,7 @@ import {
 import { CosignerService, FixtureLedgerSource, MemoryStateStore } from '@eng/cosigner'
 import { verifyArbiterTimeout } from '../src/timeout-arbiter.ts'
 import { REGISTRY, type EngagementRecord, type LedgerSnapshot, type PolicyDoc } from '@eng/policy'
-import { arbiterAccreditation, closeBatch, fixtureTrust, memo, wallet, LEDGER_INDEX, W } from '../../policy/test/fixtures.ts'
+import { arbiterAccreditation, b1Approval, b1Engagement, b1Ledger, b1Mandate, closeBatch, fixtureTrust, memo, policies, templates, wallet, LEDGER_INDEX, W } from '../../policy/test/fixtures.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const readJson = <T>(rel: string): T => JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8')) as T
@@ -140,12 +140,41 @@ describe('validator and runtime parity', () => {
     else await expect(pending).rejects.toThrow(/INVALID_TERMS:/)
   })
 
+  it('a delivery slot with mayBeParty is rejected by A4, V18 and register', async () => {
+    const registry: AttesterRegistry = structuredClone(shipped)
+    registry.slots.shipping = { ...registry.slots.shipping, mayBeParty: true }
+    expect(verdict(template, registry)).toEqual({ a4: false, v18: false })
+    const { svc } = service(OPEN, { registry })
+    await expect(svc.register(record(), mandate())).rejects.toThrow(/INVALID_TERMS: deliveryProof\.attester:/)
+  })
+
   it('a deprecated slot is rejected by A4, V18 and register', async () => {
     const registry: AttesterRegistry = structuredClone(shipped)
     registry.slots.shipping = { ...registry.slots.shipping, status: 'deprecated' }
     expect(verdict(template, registry)).toEqual({ a4: false, v18: false })
     const { svc } = service(OPEN, { registry })
     await expect(svc.register(record(), mandate())).rejects.toThrow(/INVALID_TERMS: record\.attesters\.shipping is not an active attester slot/)
+  })
+})
+
+describe('mayBeParty', () => {
+  it('registers procurement when the approver is the owner and deleteTo', async () => {
+    const rec = b1Engagement({
+      deleteTo: W.treasury.address,
+      attesters: {
+        approver: { accounts: [W.treasury.address] },
+        vendor: { accounts: [W.vendorA.address, W.vendorB.address] },
+      },
+    })
+    const svc = new CosignerService({
+      signer: localSigner(W.cosigner),
+      source: new FixtureLedgerSource(b1Ledger()),
+      templates: [templates.procurement],
+      policies: [policies.baseline, policies.procurement],
+      attesters: shipped,
+    })
+    await expect(svc.register(rec, b1Mandate())).resolves.toMatchObject({ ok: true })
+    await svc.ingest('eng_b1_fixture', b1Approval('sha256:intent', W.treasury))
   })
 })
 
@@ -279,16 +308,20 @@ describe('R3 error codes', () => {
 })
 
 describe('R4 decide', () => {
-  it('still allows a type the record leaves unrestricted, which ingest now refuses', async () => {
+  it('rejects the same missing-types statement ingest rejects, and accepts the registry default', async () => {
     const open = record()
     delete open.attesters!.shipping.types
     const { svc } = service('2026-11-02T12:00:00Z')
     await svc.register(open, mandate())
     const invoice = ship(carrier, 'r4-invoice', carrier.address, 'party.invoice/1')
+    const shippedStmt = ship(carrier, 'r4-shipped')
     await expect(svc.ingest(ENG, invoice)).rejects.toThrow(/TYPE_NOT_ALLOWED/)
+    await svc.ingest(ENG, shippedStmt)
     const tx = closeBatch([{ to: W.dana.address, value: '0', partial: true }], { account: eng.address, memos: [memo('eng/basis', 'default.refund')] })
-    const decision = await svc.decide({ engagementId: ENG, stage: 'default.refund', tx, statements: [invoice] })
-    expect(decision.statementsRejected.map((row) => row.code)).not.toContain('TYPE_NOT_ALLOWED')
+    const refused = await svc.decide({ engagementId: ENG, stage: 'default.refund', tx, statements: [invoice] })
+    expect(refused.statementsRejected.map((row) => row.code)).toContain('TYPE_NOT_ALLOWED')
+    const allowed = await svc.decide({ engagementId: ENG, stage: 'default.refund', tx, statements: [shippedStmt] })
+    expect(allowed.statementsRejected.map((row) => row.code)).not.toContain('TYPE_NOT_ALLOWED')
   })
 })
 
