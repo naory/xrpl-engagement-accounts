@@ -91,18 +91,18 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
   - *Dispute:* the buyer posts a dispute credential and a **bond** before `inspectBy`. The release default is not proposed, the arbiter rules, and the bond goes to the winner.
 - **Why an Engagement Account wins:** the buyer gets delivery-based recourse without trusting the seller or the platform with custody. If the buyer goes quiet after a shipment, the seller is still paid: the arbiter and either party sign a live release, and the payout still goes to the seller. The payout is built **live from the actual balance**, so stray extra funds are swept back to the buyer instead of breaking the close.
 
-### Use Case 2: SLA-backed agent jobs (compute, data, audits, research)
+### Use Case 2: One verified deliverable
 
-**Status: roadmap template.**
+**Status: built as `job-escrow@1`. A named verifier's inspection certificate releases payment.**
 
-- **Deal shape:** A buyer's agent hires a specialist agent or vendor for a batch job, such as a dataset build, a model evaluation, a code audit or a research report.
-- **Roles and attester:** buyer agent, provider, co-signer, arbiter. The attester is a **verifier** that signs an artifact hash, an automated test or eval-suite result, or an acceptance check.
-- **Deadlines and outcomes:** a delivery deadline, then a verification window. Missed delivery refunds the buyer. Passing verification, or a lapsed window, releases payment to the provider. A disputed result goes to the arbiter.
-- **Why an Engagement Account wins:** completion is objectively checkable, so most deals settle with no human involved; the mandate caps what the agent commits, and the provider sees the funds locked before work starts.
+- **Deal shape:** One job or bounty. The client funds the price.
+- **Roles and attester:** client, provider, co-signer, arbiter. A named verifier posts `inspection.certificate/1`.
+- **Deadlines and outcomes:** `result: pass` pays the provider the price less the fee. Any other result blocks automatic release. A missed delivery refunds the client.
+- **Why an Engagement Account wins:** the certificate is the fact that releases payment, and the client's funds are locked before that check.
 
 ### Use Case 3: B2B cross-border trade and supplier invoices (a programmable letter of credit)
 
-**Status: roadmap template.**
+**Status: paper only. Design docs, no code.**
 
 - **Deal shape:** A procurement agent locks RLUSD against a supplier order or invoice.
 - **Roles and attester:** importer, exporter, co-signer, arbiter. Attesters are a **carrier** (bill of lading), **customs clearance**, or an **inspection firm**.
@@ -111,7 +111,7 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 
 ### Use Case 4: Metered cloud, GPU and API commitments with SLA rebates
 
-**Status: roadmap template, made practical by live signing.**
+**Status: paper only. Design docs, no code.**
 
 - **Deal shape:** An agent pre-funds a monthly compute, GPU or API commitment.
 - **Roles and attester:** buyer agent, provider, co-signer, arbiter. Independent **metering and uptime monitors** act as attesters.
@@ -120,7 +120,7 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 
 ### Use Case 5: Software bounties, security audits and contractor milestones
 
-**Status: roadmap template.**
+**Status: built for one deliverable (`job-escrow@1`). Staged milestones have no template.**
 
 - **Deal shape:** Funding a dev shop, an auditor or a coding agent against defined deliverables.
 - **Roles and attester:** client, contractor, co-signer, and a **technical arbiter**. Evidence comes from **Git and CI**: a merged pull request, a passing pipeline, or a signed audit report.
@@ -129,7 +129,7 @@ All six share one engine: a per-deal account, a co-signer policy gate, neutral a
 
 ### Use Case 6: Digital asset, domain and enterprise license transfers
 
-**Status: roadmap template.**
+**Status: built as `asset-transfer@1`, with no holdback. A second engagement for a holdback is not in this tree.**
 
 - **Deal shape:** A high-value transfer, such as a domain, a dataset, a code repository or IP, or an enterprise license, where the handover takes hours or days.
 - **Roles and attester:** buyer, seller, co-signer, arbiter. **Registrar, WHOIS or registry records, or an organization-transfer record** serve as proof.
