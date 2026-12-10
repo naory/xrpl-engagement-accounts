@@ -62,6 +62,10 @@ Removing or expiring the credential does not take an arbiter off a SignerList th
 
 `buildOpenBatch` installs that list once, in the open Batch (`SignerListSet` (`packages/ledger/src/xrpl-io.ts:60`)). The draft notes that this code does not submit `CredentialDelete` (`CredentialDelete` (`docs/spec/attestations.md:3`)).
 
+## Authoring a template
+
+A platform writes a template by following [Template authoring](template-authoring.md). `npm run validate-template` runs `validateTemplate` on that one file (`validateTemplate` (`packages/core/src/template.ts:190`)). An owner wallet is the declared exception to the 3/3/4/2 quorum-7 shape (`class` (`templates/shopping@1.json:3`)).
+
 ## Cost
 
 One deal's reserve, Ticket count, and open and close fees are the sheet in [Per-deal costs](costs.md) (`hotelTickets` (`docs/costs.md:3`)).

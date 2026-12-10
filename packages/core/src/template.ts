@@ -122,6 +122,15 @@ export interface ValidationOptions {
   feeHeadroomDrops?: bigint
   /** When set, dispute.bond.plusParam must name one of these policy params. */
   policyParams?: Record<string, unknown>
+  /**
+   * Platform authoring profile (`npm run validate-template`). Adds field-pointing checks
+   * for schema, the 3/3/4/2 quorum-7 shape, zero Tickets, and registry membership.
+   * `class: "owner-wallet"` is the declared override for that shape. shopping@1 and
+   * procurement@1 already set it, so this profile does not require a new template field.
+   */
+  authoring?: boolean
+  /** Statement types from the attestation registry. Used when `authoring` is set. */
+  registry?: readonly string[]
 }
 
 export interface Finding { id: string; message: string }
@@ -183,6 +192,11 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
   const warnings: Finding[] = []
   const disclosures: Finding[] = []
   const err = (id: string, message: string) => errors.push({ id, message })
+
+  if (opts.authoring) {
+    const schema = authoringSchema(t)
+    if (schema.length) return { ok: false, errors: schema, warnings, disclosures, minimalWinningSets: [], ticketsNeeded: 0, reserveDrops: 0n }
+  }
 
   const roleNames = Object.keys(t.roles)
   // ── Structural ──
@@ -397,5 +411,90 @@ export function validateTemplate(t: Template, opts: ValidationOptions = {}): Val
 
   if (t.class === 'escrow' && !arbiters.length) warnings.push({ id: 'W1', message: 'escrow template without an arbiter role' })
 
+  if (opts.authoring) authoringProfile(t, tickets, opts.registry, err)
+
   return { ok: errors.length === 0, errors, warnings, disclosures, minimalWinningSets: mws, ticketsNeeded: tickets, reserveDrops: reserve }
+}
+
+const AUTHORING_WEIGHTS: Record<string, number> = { principal: 3, counterparty: 3, arbiter: 4, cosigner: 2 }
+const ATTESTER_SLOT = /^[a-z][a-zA-Z0-9]*$/
+
+/** Field-pointing schema errors. A failure here skips the rest of the authoring profile. */
+function authoringSchema(t: Template): Finding[] {
+  const errors: Finding[] = []
+  const err = (field: string, message: string) => errors.push({ id: 'A1', message: `${field}: ${message}` })
+  const doc = t as unknown
+  if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) {
+    err('(root)', 'expected an object')
+    return errors
+  }
+  const o = doc as Record<string, unknown>
+  if (typeof o.templateId !== 'string' || o.templateId.length === 0) err('templateId', 'expected a non-empty string')
+  if (o.class !== 'escrow' && o.class !== 'owner-wallet' && o.class !== 'group') err('class', `expected "escrow", "owner-wallet", or "group", got ${JSON.stringify(o.class ?? null)}`)
+  if (o.asset === null || typeof o.asset !== 'object' || Array.isArray(o.asset) || typeof (o.asset as { code?: unknown }).code !== 'string') err('asset.code', 'expected a string')
+  if (!Number.isInteger(o.quorum) || (o.quorum as number) < 1) err('quorum', 'expected a positive integer')
+  if (o.outcomes === null || typeof o.outcomes !== 'object' || Array.isArray(o.outcomes)) err('outcomes', 'expected an object')
+  if (o.blueprints === null || typeof o.blueprints !== 'object' || Array.isArray(o.blueprints)) err('blueprints', 'expected an object')
+  if (o.roles === null || typeof o.roles !== 'object' || Array.isArray(o.roles)) {
+    err('roles', 'expected an object')
+    return errors
+  }
+  for (const [name, role] of Object.entries(o.roles as Record<string, unknown>)) {
+    if (role === null || typeof role !== 'object' || Array.isArray(role)) {
+      err(`roles.${name}`, 'expected an object')
+      continue
+    }
+    const weight = (role as { weight?: unknown }).weight
+    if (!Number.isInteger(weight)) err(`roles.${name}.weight`, `expected an integer, got ${JSON.stringify(weight ?? null)}`)
+    const kind = (role as { kind?: unknown }).kind
+    if (typeof kind !== 'string' || kind.length === 0) err(`roles.${name}.kind`, 'expected a string')
+    const operatedBy = (role as { operatedBy?: unknown }).operatedBy
+    if (typeof operatedBy !== 'string' || operatedBy.length === 0) err(`roles.${name}.operatedBy`, 'expected a string')
+  }
+  return errors
+}
+
+/**
+ * Platform checks on top of V1–V18. `class: "owner-wallet"` opts out of the 3/3/4/2 quorum-7
+ * shape. That is how shopping@1 and procurement@1 are recognized, without a new field.
+ */
+function authoringProfile(t: Template, tickets: number, registry: readonly string[] | undefined, err: (id: string, message: string) => void): void {
+  if (t.class !== 'owner-wallet') {
+    if (t.quorum !== 7) err('A2', `quorum: expected 7, got ${JSON.stringify(t.quorum)}`)
+    const byKind = new Map<string, string[]>()
+    for (const [name, role] of Object.entries(t.roles)) {
+      const names = byKind.get(role.kind) ?? []
+      names.push(name)
+      byKind.set(role.kind, names)
+    }
+    for (const [kind, weight] of Object.entries(AUTHORING_WEIGHTS)) {
+      const names = byKind.get(kind) ?? []
+      if (names.length !== 1) {
+        err('A2', `roles.${kind}: expected one ${kind} role with weight ${weight}, got ${names.length}`)
+        continue
+      }
+      const name = names[0]
+      const got = t.roles[name].weight
+      if (got !== weight) err('A2', `roles.${name}.weight: expected ${weight}, got ${got}`)
+    }
+    for (const [name, role] of Object.entries(t.roles)) {
+      if (!(role.kind in AUTHORING_WEIGHTS)) err('A2', `roles.${name}.kind: expected principal, counterparty, arbiter, or cosigner, got ${JSON.stringify(role.kind)}`)
+    }
+  }
+  if (tickets > 0) err('A3', `tickets: expected 0, got ${tickets}`)
+  const known = new Set(registry ?? [])
+  const proof = t.deliveryProof
+  if (proof) {
+    const slot = proof.attester
+    if (typeof slot !== 'string' || !ATTESTER_SLOT.test(slot) || t.roles[slot]) {
+      err('A4', `deliveryProof.attester: ${JSON.stringify(slot ?? null)} is not an attester slot`)
+    }
+    if (typeof proof.statementType !== 'string' || !known.has(proof.statementType)) {
+      err('A4', `deliveryProof.statementType: ${JSON.stringify(proof.statementType ?? null)} is not in the registry`)
+    }
+  }
+  for (const key of Object.keys(t.attestationWindows ?? {})) {
+    const type = key.split('#')[0]
+    if (!known.has(type)) err('A4', `attestationWindows.${key}: ${JSON.stringify(type)} is not in the registry`)
+  }
 }

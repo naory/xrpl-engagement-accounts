@@ -1,0 +1,43 @@
+{
+  "templateId": "fixture/unknown-statement",
+  "class": "escrow",
+  "asset": { "code": "RLUSD" },
+  "signing": "live",
+  "quorum": 7,
+  "roles": {
+    "principal": { "weight": 3, "kind": "principal", "operatedBy": "external" },
+    "counterparty": { "weight": 3, "kind": "counterparty", "operatedBy": "external" },
+    "arbiter": { "weight": 4, "kind": "arbiter", "operatedBy": "external", "accreditation": "service" },
+    "cosigner": { "weight": 2, "kind": "cosigner", "operatedBy": "service" }
+  },
+  "outcomes": {
+    "default.refund": {
+      "signers": [["arbiter", "principal"]],
+      "blueprint": "close.refundAll",
+      "policyStage": "default.refund",
+      "enforcement": "advisory",
+      "requires": "timeout"
+    },
+    "default.release": {
+      "signers": [["arbiter", "counterparty"]],
+      "blueprint": "close.split",
+      "policyStage": "default.release",
+      "enforcement": "advisory",
+      "requires": "timeout"
+    }
+  },
+  "timers": {
+    "shipBy": { "from": "open", "durationSecs": 86400, "onExpire": "default.refund" },
+    "inspectBy": { "from": "open", "durationSecs": 604800, "onExpire": "default.release" }
+  },
+  "attestationWindows": { "unknown.thing/1": "shipBy" },
+  "deliveryProof": {
+    "attester": "registry",
+    "statementType": "unknown.thing/1",
+    "credentialType": "ENG/ATTESTER/REGISTRY"
+  },
+  "blueprints": {
+    "close.refundAll": { "steps": ["pay.principal", "trustline.remove", "account.delete"], "closes": true },
+    "close.split": { "steps": ["pay.counterparty", "pay.serviceFee", "pay.principal", "trustline.remove", "account.delete"], "closes": true }
+  }
+}

@@ -1,0 +1,97 @@
+# Template authoring
+
+This page walks through one shipped template, `settlement-vault/asset-transfer@1`, and the check a platform runs on a template file. The check is `validateTemplate` in `packages/core/src/template.ts`. It does not change the co-signer, and it does not change a template's bytes.
+
+`npm run validate-templates` still runs the V1–V18 checks on every file in `templates/`. `npm run validate-template <file>` runs those checks and the authoring profile below.
+
+## Roles and weights
+
+`templates/asset-transfer@1.json` is an escrow. The signer list is principal 3, counterparty 3, arbiter 4, co-signer 2, quorum 7.
+
+```json
+"roles": {
+  "principal": { "weight": 3, "kind": "principal", "operatedBy": "external" },
+  "counterparty": { "weight": 3, "kind": "counterparty", "operatedBy": "external" },
+  "arbiter": { "weight": 4, "kind": "arbiter", "operatedBy": "external", "accreditation": "service" },
+  "cosigner": { "weight": 2, "kind": "cosigner", "operatedBy": "service" }
+},
+"quorum": 7
+```
+
+The minimal winning sets are `{counterparty, arbiter}`, `{principal, arbiter}`, and `{principal, counterparty, cosigner}`. Arbiter plus one party meets quorum. Principal plus counterparty does not, until the co-signer signs.
+
+Any other escrow shape is rejected. A role whose weight is not that number is reported on the field, for example `roles.arbiter.weight: expected 4, got 5`. The quorum must be 7.
+
+`class: "owner-wallet"` is the declared override. `shopping@1` and `procurement@1` already set it. Both are owner 2, agent 1, co-signer 1, quorum 2, and the check accepts that shape because of the class. No extra field is required, and those files are not rewritten.
+
+## Deadlines and defaults
+
+The template keeps the timer names `shipBy` and `inspectBy`. Both run from `open`.
+
+- `shipBy` is 259200 seconds (3 days). If the registry has not posted `registry.transfer/1`, the co-signer emits a timeout notice for `default.refund`.
+- `inspectBy` is 864000 seconds (10 days). After that, a recorded transfer with no bonded dispute emits a notice for `default.release`.
+- `rulingDueBy` runs from `disputeOpened` and expires as `escalate`. That pages an operator. It does not move money.
+
+`default.refund` and `default.release` are `enforcement: "advisory"` and `requires: "timeout"`. `signing` is `"live"`. Nothing is pre-signed.
+
+Missed deadlines are advisory. The ledger does not enforce `shipBy` or `inspectBy`. The co-signer publishes a notice. The arbiter plus one party sign the close. The payout is still checked for the winner.
+
+## deliveryProof and the attester slot
+
+```json
+"deliveryProof": {
+  "attester": "registry",
+  "statementType": "registry.transfer/1",
+  "credentialType": "ENG/ATTESTER/REGISTRY"
+}
+```
+
+`attester` is a slot name on the engagement record, not a signer role. The seller is `counterparty`, so the seller cannot post this statement. `statementType` must be `type/version` and a key in the attestation registry (`REGISTRY` in `packages/policy/src/pipeline.ts`). `registry.transfer/1` is in that registry. `credentialType` is `ENG/ATTESTER/REGISTRY`.
+
+`attestationWindows` maps `registry.transfer/1` to `shipBy`, so a transfer posted after the deadline is late.
+
+A type that is not in the registry fails on the field: `deliveryProof.statementType: "unknown.thing/1" is not in the registry`. A slot that is a party on the template fails as `deliveryProof.attester: "counterparty" is not an attester slot`. Those are the same slot and type rules as V18, plus membership in the registry.
+
+## Policy params
+
+`policyRef` is `pol_asset-transfer@1.0.0`. The params the deal actually uses include:
+
+- `serviceFeeBps`: 50, so the seller receives the price less 0.5 percent
+- `minDisputeBond`: `0.50`
+- `minShipWindow`: `86400s`
+- `minInspectGap`: `604800s`
+- `arbiterCredentialType`: `ENG/ARBITER`
+- `arbiterIssuers`: `$slot:arbiter.accreditor`
+
+The template's own timers are longer than those floors. The dispute bond param is `minDisputeBond`, named by `dispute.bond.plusParam`.
+
+There are no Tickets. A pre-signed outcome books Tickets, and the authoring check rejects that: `tickets: expected 0, got N`.
+
+## Run the check
+
+```bash
+npm run validate-template templates/asset-transfer@1.json
+```
+
+```
+> validate-template
+> tsx --conditions=source packages/core/src/cli.ts validate-template --authoring templates/asset-transfer@1.json
+
+
+✅ settlement-vault/asset-transfer@1  (templates/asset-transfer@1.json)
+   minimal winning sets: {counterparty, arbiter}  {principal, arbiter}  {principal, counterparty, cosigner}
+   tickets needed: 0, reserve: 1.4 XRP
+   disclose V10: {counterparty, arbiter} can move funds without the principal
+```
+
+The process exits 0. A failure exits non-zero. Each authoring error names the field, for example `roles.arbiter.weight: expected 4, got 5`.
+
+The same command accepts `marketplace-escrow@1`, `procurement@1`, `job-escrow@1`, `asset-transfer@1`, and `shopping@1`. `hotel@1` and `hotel@2` are in `templates/` and do not pass this profile: `hotel@1` is not 3/3/4/2 with quorum 7 and books 9 Tickets; `hotel@2` is 3/3/4/2 with quorum 7 and books 109 Tickets.
+
+## Trust disclosures
+
+The arbiter plus one party can move the funds. On this template that is buyer plus arbiter, or seller plus arbiter. The co-signer is not in that set. The V10 line in the output is that disclosure: `{counterparty, arbiter}` can move funds without the principal.
+
+Missed deadlines are advisory only. The ledger checks the signer quorum. It does not check `shipBy`, `inspectBy`, or the meaning of `registry.transfer/1`.
+
+The validator cannot catch collusion between an attester and a party. A registry that colludes with the seller and posts `registry.transfer/1` makes the release path available. The check can only see that the slot is not a signer role and that the statement type is in the registry.

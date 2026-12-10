@@ -1,0 +1,25 @@
+{
+  "templateId": "fixture/tickets",
+  "class": "escrow",
+  "asset": { "code": "RLUSD" },
+  "quorum": 7,
+  "roles": {
+    "principal": { "weight": 3, "kind": "principal", "operatedBy": "external" },
+    "counterparty": { "weight": 3, "kind": "counterparty", "operatedBy": "external" },
+    "arbiter": { "weight": 4, "kind": "arbiter", "operatedBy": "external", "accreditation": "service" },
+    "cosigner": { "weight": 2, "kind": "cosigner", "operatedBy": "service" }
+  },
+  "outcomes": {
+    "default.refund": {
+      "presigned": true,
+      "finalSigner": "cosigner",
+      "signers": [["principal", "counterparty", "cosigner"]],
+      "blueprint": "close.refundAll",
+      "policyStage": "default.refund",
+      "enforcement": "final-signature"
+    }
+  },
+  "blueprints": {
+    "close.refundAll": { "steps": ["pay.principal", "trustline.remove", "account.delete"], "closes": true }
+  }
+}
