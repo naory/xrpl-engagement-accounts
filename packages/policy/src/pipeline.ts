@@ -1,7 +1,7 @@
 // Statement verification pipeline (docs/spec/attestations.md §10.1). Deterministic at the pinned
 // ledger. M1 scope: steps 1–3 and 5–12; anchoring (step 4) is recorded as "unanchored → evaluation
 // ledger is the trust ledger", which is the spec's rule for statements without an anchor.
-import { accountKeyAuthorized, attesterSlotAllowsParty, effectiveAttesterTypes, verifyStatement, type AttesterRegistry, type Statement } from '@eng/core'
+import { accountKeyAuthorized, attesterSlotAllowsParty, effectiveAttesterTypes, verifyStatement, type AttesterRegistry, type AttesterTemplateView, type Statement } from '@eng/core'
 import type { EngagementRecord, LedgerSnapshot, StatementRejection } from './types.ts'
 
 export interface TypeMeta {
@@ -101,6 +101,7 @@ export function verifyStatements(
   receipted?: ReadonlyMap<string, ReceiptAnchor>,
   attestationWindows?: Record<string, string>,
   attesterRegistry?: AttesterRegistry,
+  attesterTemplate?: AttesterTemplateView,
 ): PipelineResult {
   const verified: VerifiedStatement[] = []
   const rejected: StatementRejection[] = []
@@ -161,7 +162,7 @@ export function verifyStatements(
     // A party's own RegularKey is not read here: any account can point it at any address,
     // so it would let a party get the registry's genuine statement refused.
     const isParty = partyRoles(s.attester.account).length > 0 || partyRoles(v.signerAddress).length > 0
-    const partySlot = attesterRegistry != null && attesterSlotAllowsParty(eng, attesterRegistry, s.attester.account, s.type)
+    const partySlot = attesterRegistry != null && attesterTemplate != null && attesterSlotAllowsParty(eng, attesterTemplate, attesterRegistry, s.attester.account, s.type)
     if (isParty && meta.selfAttest === 'never' && !partySlot) { reject(s, 'SELF_ATTESTED'); continue }
     // 12: consumption of single-use statements
     if (meta.singleUse && eng.consumed?.includes(s.id)) { reject(s, 'CONSUMED'); continue }

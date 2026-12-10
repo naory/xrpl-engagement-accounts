@@ -5,12 +5,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
-  documentHash, loadAttesterRegistry, localSigner, signStatement, validateTemplate,
+  attesterSlotAllowsParty, documentHash, loadAttesterRegistry, localSigner, signStatement, validateTemplate,
   type AttesterRegistry, type AttesterSlot, type Statement, type Template,
 } from '@eng/core'
 import { CosignerService, FixtureLedgerSource, MemoryStateStore } from '@eng/cosigner'
 import { verifyArbiterTimeout } from '../src/timeout-arbiter.ts'
-import { REGISTRY, type EngagementRecord, type LedgerSnapshot, type PolicyDoc } from '@eng/policy'
+import { REGISTRY, verifyStatements, type EngagementRecord, type LedgerSnapshot, type PolicyDoc } from '@eng/policy'
 import { arbiterAccreditation, b1Approval, b1Engagement, b1Ledger, b1Mandate, closeBatch, fixtureTrust, memo, policies, templates, wallet, LEDGER_INDEX, W } from '../../policy/test/fixtures.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -158,6 +158,16 @@ describe('validator and runtime parity', () => {
 })
 
 describe('mayBeParty', () => {
+  function procurement() {
+    return new CosignerService({
+      signer: localSigner(W.cosigner),
+      source: new FixtureLedgerSource(b1Ledger()),
+      templates: [templates.procurement],
+      policies: [policies.baseline, policies.procurement],
+      attesters: shipped,
+    })
+  }
+
   it('registers procurement when the approver is the owner and deleteTo', async () => {
     const rec = b1Engagement({
       deleteTo: W.treasury.address,
@@ -166,15 +176,47 @@ describe('mayBeParty', () => {
         vendor: { accounts: [W.vendorA.address, W.vendorB.address] },
       },
     })
-    const svc = new CosignerService({
-      signer: localSigner(W.cosigner),
-      source: new FixtureLedgerSource(b1Ledger()),
-      templates: [templates.procurement],
-      policies: [policies.baseline, policies.procurement],
-      attesters: shipped,
-    })
+    const svc = procurement()
     await expect(svc.register(rec, b1Mandate())).resolves.toMatchObject({ ok: true })
     await svc.ingest('eng_b1_fixture', b1Approval('sha256:intent', W.treasury))
+  })
+
+  it('refuses the agent, the cosigner, and the fee account as approver, and the agent as vendor', async () => {
+    const svc = procurement()
+    const vendor = { accounts: [W.vendorA.address, W.vendorB.address] }
+    const agent = b1Engagement({ attesters: { approver: { accounts: [W.agent.address] }, vendor } })
+    await expect(svc.register(agent, b1Mandate())).rejects.toThrow(/INVALID_TERMS: record\.attesters\.approver account .* is a party/)
+    const cosigner = b1Engagement({ attesters: { approver: { accounts: [W.cosigner.address] }, vendor } })
+    await expect(svc.register(cosigner, b1Mandate())).rejects.toThrow(/INVALID_TERMS: record\.attesters\.approver account .* is a party/)
+    const asVendor = b1Engagement({ attesters: { approver: { accounts: [W.controller.address] }, vendor: { accounts: [W.agent.address] } } })
+    await expect(svc.register(asVendor, b1Mandate())).rejects.toThrow(/INVALID_TERMS: record\.attesters\.vendor account .* is a party/)
+    const fee = b1Engagement({
+      fee: { bps: 50, to: W.service.address },
+      attesters: { approver: { accounts: [W.service.address] }, vendor },
+    })
+    await expect(svc.register(fee, b1Mandate())).rejects.toThrow(/INVALID_TERMS: record\.attesters\.approver account .* is a party, the fee account, or deleteTo/)
+  })
+
+  it('lets the owner post approval.payment/1 and refuses the agent set as approver', () => {
+    const vendor = { accounts: [W.vendorA.address, W.vendorB.address] }
+    const owner = b1Engagement({
+      deleteTo: W.treasury.address,
+      attesters: { approver: { accounts: [W.treasury.address] }, vendor },
+    })
+    const agent = b1Engagement({ attesters: { approver: { accounts: [W.agent.address] }, vendor } })
+    expect(attesterSlotAllowsParty(owner, templates.procurement, shipped, W.treasury.address, 'approval.payment/1')).toBe(true)
+    expect(attesterSlotAllowsParty(agent, templates.procurement, shipped, W.agent.address, 'approval.payment/1')).toBe(false)
+    expect(attesterSlotAllowsParty(agent, templates.procurement, shipped, W.cosigner.address, 'approval.payment/1')).toBe(false)
+    const principal = record({ attesters: { approver: { accounts: [W.dana.address] } } })
+    expect(attesterSlotAllowsParty(principal, template, shipped, W.dana.address, 'approval.payment/1')).toBe(true)
+    const counterparty = record({ attesters: { approver: { accounts: [W.atlas.address] } } })
+    expect(attesterSlotAllowsParty(counterparty, template, shipped, W.atlas.address, 'approval.payment/1')).toBe(false)
+    const arbiter = record({ attesters: { approver: { accounts: [W.arbiter.address] } } })
+    expect(attesterSlotAllowsParty(arbiter, template, shipped, W.arbiter.address, 'approval.payment/1')).toBe(false)
+    const ownerStmt = verifyStatements([b1Approval('sha256:intent', W.treasury)], owner, b1Ledger(), undefined, undefined, shipped, templates.procurement)
+    expect(ownerStmt.rejected.map((row) => row.code)).not.toContain('SELF_ATTESTED')
+    const agentStmt = verifyStatements([b1Approval('sha256:intent', W.agent)], agent, b1Ledger(), undefined, undefined, shipped, templates.procurement)
+    expect(agentStmt.rejected.map((row) => row.code)).toContain('SELF_ATTESTED')
   })
 })
 

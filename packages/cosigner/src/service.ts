@@ -555,7 +555,7 @@ export class CosignerService {
     if (Number.isNaN(issued) || received - issued > MAX_ISSUE_LAG_SECS * 1000) throw new Error(`STALE_ISSUED: issued ${s.issuedAt}, received ${ledger.closeTime}`)
     this.checkSequence(st, s, assets, ledger)
     // Key authorization, role, binding and time checks of the policy pipeline, at the receipt ledger.
-    const rejected = verifyStatements([s], st.record, ledger, undefined, st.template.attestationWindows, this.attesterRegistry).rejected[0]
+    const rejected = verifyStatements([s], st.record, ledger, undefined, st.template.attestationWindows, this.attesterRegistry, st.template).rejected[0]
     if (rejected) throw new Error(`REJECTED: ${rejected.code}`)
 
     const receipt: Receipt = {

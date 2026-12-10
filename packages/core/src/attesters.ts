@@ -241,6 +241,33 @@ function forbiddenAccounts(record: AttesterTermsRecord): Set<string> {
   return out
 }
 
+function roleKind(role: unknown): string | undefined {
+  if (role === null || typeof role !== 'object' || Array.isArray(role)) return undefined
+  const kind = (role as { kind?: unknown }).kind
+  return typeof kind === 'string' ? kind : undefined
+}
+
+/**
+ * Who a `mayBeParty` slot may still name: the template's owner or principal account, and `deleteTo`.
+ * Agent, cosigner, counterparty, arbiter, `fee.to`, and every other role stay refused.
+ * `fee.to` stays refused when it is also `deleteTo`. An account that fills any other role stays refused.
+ */
+export function mayBePartyAccount(record: AttesterTermsRecord, template: AttesterTemplateView, account: string): boolean {
+  if (typeof record.fee?.to === 'string' && record.fee.to === account) return false
+  const parties = record.parties ?? {}
+  let ownerOrPrincipal = false
+  let otherRole = false
+  for (const [name, role] of Object.entries(template.roles ?? {})) {
+    if (parties[name] !== account) continue
+    const kind = roleKind(role)
+    if (kind === 'owner' || kind === 'principal') ownerOrPrincipal = true
+    else otherRole = true
+  }
+  if (otherRole) return false
+  if (ownerOrPrincipal) return true
+  return typeof record.deleteTo === 'string' && record.deleteTo === account
+}
+
 function credentialHeld(ledger: AttesterLedgerView, issuer: string, subject: string, type: string): boolean {
   const now = Date.parse(ledger.closeTime)
   return ledger.credentials.some((c) => {
@@ -280,8 +307,9 @@ export function checkAttesterTerms(
       if (seen.has(account)) return invalid(`record.attesters.${slot}.accounts lists ${account} more than once`)
       seen.add(account)
       if (!isValidClassicAddress(account)) return invalid(`record.attesters.${slot}.accounts ${JSON.stringify(account)} is not a classic address`)
-      // mayBeParty skips the party, fee, and deleteTo refusal. A delivery slot never gets that skip.
-      if ((entry.class === 'delivery' || !entry.mayBeParty) && forbidden.has(account)) return invalid(`record.attesters.${slot} account ${account} is a party, the fee account, or deleteTo`)
+      // A delivery slot never skips. A gate slot with mayBeParty skips only for mayBePartyAccount.
+      const exempt = entry.class !== 'delivery' && entry.mayBeParty && mayBePartyAccount(record, template, account)
+      if (forbidden.has(account) && !exempt) return invalid(`record.attesters.${slot} account ${account} is a party, the fee account, or deleteTo`)
     }
     if (attesters[slot]?.types !== undefined) {
       const types = stringList(attesters[slot]?.types)
@@ -327,10 +355,11 @@ export function effectiveAttesterTypes(record: AttesterTermsRecord, registry: At
 }
 
 /**
- * True when every slot that names this account and allows this type has `mayBeParty`.
- * A delivery slot never does, even if its entry wrongly sets the flag.
+ * True when every slot that names this account and allows this type has `mayBeParty`,
+ * and {@link mayBePartyAccount} accepts the account. A delivery slot never does.
  */
-export function attesterSlotAllowsParty(record: AttesterTermsRecord, registry: AttesterRegistry, account: string, type: string): boolean {
+export function attesterSlotAllowsParty(record: AttesterTermsRecord, template: AttesterTemplateView, registry: AttesterRegistry, account: string, type: string): boolean {
+  if (!mayBePartyAccount(record, template, account)) return false
   let allowed = false
   for (const [name, terms] of Object.entries(record.attesters ?? {})) {
     if (!stringList(terms?.accounts)?.includes(account)) continue
