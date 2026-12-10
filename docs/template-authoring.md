@@ -28,6 +28,8 @@ Any other escrow shape is rejected. A role whose weight is not that number is re
 - no role has kind `counterparty` or `arbiter`
 - every winning set that does not include that owner includes the `cosigner` role
 
+In every class, the `cosigner` role must be `operatedBy: "service"` (or a `licensed:<type>` operator). A key the author holds and labels `cosigner` would meet the winning-set rule while taking the platform out of the spend path.
+
 `shopping@1` and `procurement@1` already set `class: "owner-wallet"`. Both are owner 2, agent 1, co-signer 1, quorum 2. The owner's weight meets quorum alone, and the other winning set is agent plus co-signer. No extra field is required, and those files are not rewritten. An escrow signer list with the class changed to `owner-wallet` fails on the fields above.
 
 ## Deadlines and defaults

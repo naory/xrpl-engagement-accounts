@@ -441,8 +441,22 @@ function authoringSchema(t: Template): Finding[] {
   if (o.class !== 'escrow' && o.class !== 'owner-wallet' && o.class !== 'group') err('class', `expected "escrow", "owner-wallet", or "group", got ${JSON.stringify(o.class ?? null)}`)
   if (o.asset === null || typeof o.asset !== 'object' || Array.isArray(o.asset) || typeof (o.asset as { code?: unknown }).code !== 'string') err('asset.code', 'expected a string')
   if (!Number.isInteger(o.quorum) || (o.quorum as number) < 1) err('quorum', 'expected a positive integer')
-  if (o.outcomes === null || typeof o.outcomes !== 'object' || Array.isArray(o.outcomes)) err('outcomes', 'expected an object')
-  if (o.blueprints === null || typeof o.blueprints !== 'object' || Array.isArray(o.blueprints)) err('blueprints', 'expected an object')
+  const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+  const isStrings = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string')
+  if (!isObject(o.outcomes)) err('outcomes', 'expected an object')
+  else {
+    for (const [name, outcome] of Object.entries(o.outcomes)) {
+      if (!isObject(outcome)) { err(`outcomes.${name}`, 'expected an object'); continue }
+      if (!Array.isArray(outcome.signers) || !outcome.signers.every(isStrings)) err(`outcomes.${name}.signers`, 'expected an array of role-name arrays')
+    }
+  }
+  if (!isObject(o.blueprints)) err('blueprints', 'expected an object')
+  else {
+    for (const [name, blueprint] of Object.entries(o.blueprints)) {
+      if (!isObject(blueprint)) { err(`blueprints.${name}`, 'expected an object'); continue }
+      if (!isStrings(blueprint.steps)) err(`blueprints.${name}.steps`, 'expected an array of step names')
+    }
+  }
   if (o.roles === null || typeof o.roles !== 'object' || Array.isArray(o.roles)) {
     err('roles', 'expected an object')
     return errors
@@ -488,6 +502,13 @@ function authoringProfile(t: Template, tickets: number, winning: string[][], reg
     }
     for (const [name, role] of Object.entries(t.roles)) {
       if (!(role.kind in AUTHORING_WEIGHTS)) err('A2', `roles.${name}.kind: expected principal, counterparty, arbiter, or cosigner, got ${JSON.stringify(role.kind)}`)
+    }
+  }
+  // The co-signer must be the platform's (or a licensed operator's): a key labelled "cosigner" that the author
+  // holds would satisfy every winning-set rule while taking the platform out of the spend path.
+  for (const [name, role] of Object.entries(t.roles)) {
+    if (role.kind === 'cosigner' && role.operatedBy !== 'service' && !role.operatedBy.startsWith('licensed:')) {
+      err('A2', `roles.${name}.operatedBy: expected "service" or "licensed:<type>" for the cosigner, got ${JSON.stringify(role.operatedBy)}`)
     }
   }
   if (tickets > 0) err('A3', `tickets: expected 0, got ${tickets}`)

@@ -44,6 +44,25 @@ describe('template authoring profile', () => {
     expect(found).toContain('roles.cosigner: winning set {counterparty, arbiter} does not include the owner and does not include the cosigner')
   })
 
+  it('rejects a co-signer role the platform does not operate', () => {
+    expect(messages(load('external-cosigner.json'))).toEqual(['roles.cosigner.operatedBy: expected "service" or "licensed:<type>" for the cosigner, got "external"'])
+    const escrow = JSON.parse(fs.readFileSync(path.join(root, 'templates/asset-transfer@1.json'), 'utf8')) as Template
+    escrow.roles.cosigner.operatedBy = 'external'
+    expect(messages(escrow)).toContain('roles.cosigner.operatedBy: expected "service" or "licensed:<type>" for the cosigner, got "external"')
+  })
+
+  it('reports malformed blueprints and outcomes at the field instead of throwing', () => {
+    const t = load('unknown-attester.json')
+    const bp = Object.keys(t.blueprints)[0]
+    const out = Object.keys(t.outcomes)[0]
+    ;(t.blueprints as Record<string, unknown>)[bp] = { closes: false }
+    ;(t.outcomes as Record<string, unknown>)[out] = { ...t.outcomes[out], signers: 'principal' }
+    const found = messages(t)
+    expect(found).toContain(`blueprints.${bp}.steps: expected an array of step names`)
+    expect(found).toContain(`outcomes.${out}.signers: expected an array of role-name arrays`)
+    expect(messages(null as unknown as Template)).toEqual(['(root): expected an object'])
+  })
+
   it('rejects an attester slot that is a party, using the V18 rule', () => {
     const t = load('unknown-statement.json')
     t.deliveryProof!.attester = 'counterparty'
