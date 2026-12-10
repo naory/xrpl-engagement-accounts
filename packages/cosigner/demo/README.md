@@ -99,6 +99,12 @@ The timer names stay `shipBy` and `inspectBy`. A fail blocks both automatic path
 
 The arbiter plus either party can move the funds. Missed deadlines are the co-signer's advice: the ledger does not enforce them. The run uses an in-memory copy (45s transfer deadline). The shipped template and policy are unchanged. Spec: [`docs/specs/asset-transfer-at-1.md`](../../../docs/specs/asset-transfer-at-1.md).
 
+## `shopping-testnet.ts`
+
+`npm run demo:shopping` runs eight checks on XRPL Testnet. The co-signer is in that process. The template is the shipped `owner-wallet/shopping@1`: owner 2, agent 1, co-signer 1, quorum 2, zero Tickets. It is not the 3/3/4/2 quorum 7 shape. S1 and S2 open two accounts. S3: the agent posting `merchant.category/1` is `SELF_ATTESTED`. S4: the named classifier posts `retail.grocery`. S5: the agent and the co-signer pay that merchant 2 RLUSD. S6: a payment to a merchant classified `gambling.casino` is `REFUSE` `SH2`. S7: the owner sweeps the remaining 2 RLUSD and deletes the spent account. S8: the owner sweeps the unspent 2 RLUSD and deletes the other account. There is no timeout stage. `owner.close` is advisory: the co-signer evaluates it and does not sign.
+
+The shipped template and policy are unchanged. Ripple's Testnet RLUSD is tried first. If that buy has no path, the script creates an issuer for the run and says so.
+
 
 ## `x402/b1-x402-testnet.ts`: what it checks
 
