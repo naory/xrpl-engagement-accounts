@@ -178,7 +178,7 @@ Each claim type declares `maxLagSecs`, the longest allowed gap between `observed
 **Replay and reuse.**
 - **Content addressing** means the same statement is the same id everywhere.
 - **Engagement binding** stops cross-deal reuse of engagement-scoped statements.
-- **Consumption:** types marked `singleUse` (approvals, milestone certificates, ladder measurements) are recorded as consumed when an outcome that relied on them executes. The outcome's Batch memo lists them (§7). A consumed statement can't satisfy another policy stage.
+- **Consumption:** types marked `singleUse` (approvals, milestone certificates, ladder measurements) are recorded as consumed when an outcome that relied on them executes. The outcome's Batch memo lists them (§7). A consumed statement can't satisfy another policy stage. A `party.invoice/1` is also consumed under its vendor and `invoiceRef`, so a second signature over a paid invoice (a new id) is `CONSUMED` too. Amount is not part of that key.
 - **Supersession:** a statement with `supersedes: X` from the same attester replaces X for evaluation. Chains resolve to the latest. Supersession from a *different* attester isn't allowed. That's a conflict (§9).
 
 ---

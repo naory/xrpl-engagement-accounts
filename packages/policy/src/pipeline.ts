@@ -46,6 +46,22 @@ export const REGISTRY: Record<string, TypeMeta> = {
 
 const CLOCK_SKEW_SECS = 300
 
+/**
+ * Keys a single-use statement is consumed under: its id, plus what it is for when a second signature
+ * would otherwise make a new id for the same thing. A `party.invoice/1` is also keyed on its vendor and
+ * `invoiceRef` (the engagement is implicit: `consumed` is per engagement). Amount is left out, so a paid
+ * ref cannot be billed again at another amount. A vendor bills again under a new invoiceRef.
+ */
+export function consumptionKeys(s: Statement): string[] {
+  const keys = [s.id]
+  const ref = s.claim?.invoiceRef
+  if (s.type === 'party.invoice/1' && typeof ref === 'string' && ref !== '' && typeof s.attester?.account === 'string') {
+    keys.push(`party.invoice/1#${s.attester.account}#${ref}`)
+  }
+  return keys
+}
+
+
 export interface VerifiedStatement {
   statement: Statement
   roles: string[]
@@ -162,7 +178,7 @@ export function verifyStatements(
     const partySlot = attesterRegistry != null && attesterTemplate != null && attesterSlotAllowsParty(eng, attesterTemplate, attesterRegistry, s.attester.account, s.type)
     if (isParty && meta.selfAttest === 'never' && !partySlot) { reject(s, 'SELF_ATTESTED'); continue }
     // 12: consumption of single-use statements
-    if (meta.singleUse && eng.consumed?.includes(s.id)) { reject(s, 'CONSUMED'); continue }
+    if (meta.singleUse && consumptionKeys(s).some((k) => eng.consumed?.includes(k))) { reject(s, 'CONSUMED'); continue }
     candidates.push({ statement: s, roles: [...new Set(roles)] })
   }
   // 11: supersession, same attester only
