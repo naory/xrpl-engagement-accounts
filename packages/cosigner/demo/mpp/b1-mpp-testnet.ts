@@ -165,7 +165,7 @@ async function main() {
   // ── Co-signer with a demo policy layer (RLUSD + KYB issuers of this run) ──
   const read = <T>(f: string) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')) as T
   const baseline = read<PolicyDoc>('policies/baseline@1.1.0.json')
-  const policy = read<PolicyDoc>('policies/procurement@1.3.0.json')
+  const policy = read<PolicyDoc>('policies/procurement@1.4.0.json')
   policy.version = '1.3.0+mppdemo'
   const trust = { 'kyb.issuer': kyb.address, 'rlusd.issuer': issuer.address }
   const tmpl = fs.readdirSync(path.join(root, 'templates')).map((f) => read<Template>(`templates/${f}`))

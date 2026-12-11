@@ -7,7 +7,7 @@ import { buildPolicyText } from '../src/policy-text.ts'
 describe('policy-text.json', () => {
   it('carries the baseline and procurement policies’ own titles and explanations', () => {
     const t = buildPolicyText()
-    expect(t.policies).toEqual(['pol_baseline@1.1.0', 'pol_procurement@1.3.0'])
+    expect(t.policies).toEqual(['pol_baseline@1.1.0', 'pol_procurement@1.4.0'])
     expect(t.rules.W2.title).toBe('Approved, verified vendor')
     expect(t.rules.B6.title).toBe('Pays only people in the deal')
     for (const id of ['B1', 'B6', 'B11', 'W0', 'W2', 'W3', 'W5', 'W6', 'W7', 'O1']) {

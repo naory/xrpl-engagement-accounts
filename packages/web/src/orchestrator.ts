@@ -235,7 +235,7 @@ export class DemoOrchestrator {
 
     // Policy layer for this run
     const baseline = this.read<PolicyDoc>('policies/baseline@1.1.0.json')
-    const policy = this.read<PolicyDoc>('policies/procurement@1.3.0.json')
+    const policy = this.read<PolicyDoc>('policies/procurement@1.4.0.json')
     policy.version = '1.3.0+web'
     const trust = { 'kyb.issuer': kyb.address, 'rlusd.issuer': issuer.address }
     this.policy = policy
@@ -323,7 +323,7 @@ export class DemoOrchestrator {
 
     // Policy layer for this run
     const baseline = this.read<PolicyDoc>('policies/baseline@1.1.0.json')
-    const policy = this.read<PolicyDoc>('policies/procurement@1.3.0.json')
+    const policy = this.read<PolicyDoc>('policies/procurement@1.4.0.json')
     policy.version = '1.3.0+web'
     const trust = { 'kyb.issuer': kyb.address, 'rlusd.issuer': issuer.address }
     this.policy = policy

@@ -190,7 +190,7 @@ Point the MCP client at the packed `eng-mcp` (see below) with that agent env. Th
 }
 ```
 
-Without `statements`, `pay_vendor` is refused on W6 and nothing is submitted. The same signed invoice a second time is refused `CONSUMED` (the type is single-use). A later invoice is a new signature:
+Without `statements`, `pay_vendor` is refused on W6 and nothing is submitted. The same invoice a second time is refused `CONSUMED` (the type is single-use), including a fresh signature over the same `--invoice-ref`. A later invoice needs a new ref:
 
 ```bash
 npm run eng -- invoice --vendor-seed-file /absolute/path/vendor.seed --engagement-id eng_… --amount 800.00 --expires 2026-01-02T00:00:00Z --invoice-ref inv:open-002

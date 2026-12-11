@@ -623,7 +623,7 @@ describe('R7 policy contract', () => {
       ['templates/job-escrow@1.json', 'policies/job-escrow@1.0.0.json'],
       ['templates/asset-transfer@1.json', 'policies/asset-transfer@1.0.0.json'],
       ['templates/shopping@1.json', 'policies/shopping@1.0.0.json'],
-      ['templates/procurement@1.json', 'policies/procurement@1.3.0.json'],
+      ['templates/procurement@1.json', 'policies/procurement@1.4.0.json'],
       ['templates/hotel@1.json', 'policies/hotel@1.1.0.json'],
       ['templates/hotel@2.json', 'policies/hotel@2.0.0.json'],
     ] as const

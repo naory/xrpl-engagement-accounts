@@ -136,7 +136,7 @@ The script records a step as passed only when its own checks hold:
 
 The merchant sells `https://vendor.example/premium-dataset` for `800` of the test IOU.
 The co-signer loads `policies/baseline@1.1.0.json` and
-`policies/procurement@1.3.0.json`, with that run's issuer and KYB issuer written into
+`policies/procurement@1.4.0.json`, with that run's issuer and KYB issuer written into
 the procurement layer (`version` `1.3.0+mppdemo`). Both vendors get an accepted
 `KYB_VERIFIED` credential from the run's KYB issuer before the open.
 

@@ -1,6 +1,6 @@
 {
   "policyId": "pol_procurement",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "layer": "template",
   "appliesTo": [
     "owner-wallet/procurement@1"
@@ -77,8 +77,8 @@
         {
           "id": "W6", "title": "Matches a vendor invoice",
           "reason": "NO_MATCHING_INVOICE",
-          "check": "tx.payouts.items.all(p, att.list('party.invoice/1', 'vendor').exists(i, i.attester.account == p.to && amt(i.claim.amount, 'RLUSD') == p.amount && i.claim.invoiceRef == tx.memo('eng/invoice')))",
-          "message": "Each payment must match an invoice the vendor signed: same amount, same invoice number."
+          "check": "tx.payouts.destinations().size() == tx.payouts.count() && tx.payouts.items.all(p, att.list('party.invoice/1', 'vendor').exists(i, i.attester.account == p.to && amt(i.claim.amount, 'RLUSD') == p.amount && i.claim.invoiceRef == tx.memo('eng/invoice')))",
+          "message": "Each payment must match an invoice the vendor signed: same amount, same invoice number, and one payment per vendor, so one invoice can’t be paid twice in the same transaction."
         },
         {
           "id": "W7", "title": "Matches the merchant’s payment request",

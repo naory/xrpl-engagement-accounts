@@ -34,7 +34,7 @@
           "close.sweep": {"steps":["pay.owner","trustline.remove","account.delete"],"closes":true}
         },
         "reserveObjects": {"trustlines":1,"signerList":1},
-        "policyRef": "pol_procurement@1.3.0"
+        "policyRef": "pol_procurement@1.4.0"
       },
       "settlement-vault/hotel@1": {
         "templateId": "settlement-vault/hotel@1",
@@ -427,9 +427,9 @@
           }
         }
       },
-      "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3": {
+      "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F": {
         "policyId": "pol_procurement",
-        "version": "1.3.0",
+        "version": "1.4.0",
         "layer": "template",
         "appliesTo": ["owner-wallet/procurement@1"],
         "language": "cel-eng/1",
@@ -497,8 +497,8 @@
                 "id": "W6",
                 "title": "Matches a vendor invoice",
                 "reason": "NO_MATCHING_INVOICE",
-                "check": "tx.payouts.items.all(p, att.list('party.invoice/1', 'vendor').exists(i, i.attester.account == p.to && amt(i.claim.amount, 'RLUSD') == p.amount && i.claim.invoiceRef == tx.memo('eng/invoice')))",
-                "message": "Each payment must match an invoice the vendor signed: same amount, same invoice number."
+                "check": "tx.payouts.destinations().size() == tx.payouts.count() && tx.payouts.items.all(p, att.list('party.invoice/1', 'vendor').exists(i, i.attester.account == p.to && amt(i.claim.amount, 'RLUSD') == p.amount && i.claim.invoiceRef == tx.memo('eng/invoice')))",
+                "message": "Each payment must match an invoice the vendor signed: same amount, same invoice number, and one payment per vendor, so one invoice can’t be paid twice in the same transaction."
               },
               {
                 "id": "W7",
@@ -1349,7 +1349,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -1367,22 +1367,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:B0349E9406B85E555DDD247FD6290EF36773F3E437654E13F2753A00546CF9E3",
           "att:C2357D3BB774B9388FBB49C48103D2BEC7FF437DCA803A82B0FFA46F6AF8588C"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:68728b12f5b9a236a079566e07ed6e635f60aedb602bbe09499dd9b9e45d0cef",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:f31c7944fe018526b903ec4379005d91b694c757526a0f4306f50b0d797a51e3",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -1533,7 +1533,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -1551,14 +1551,14 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"pass"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"pass"}
         ],
         "statementsUsed": [
           "att:D1C004E4BAA3A6ABB649B5D145D7DCFE7B270BF65E1192BE202DBB6ADDB0DA09",
@@ -1566,8 +1566,8 @@
           "att:77159D9DC312BDA6880D905F7BA95438E9298E80892F42BECA71306CE7D1DE04"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:4e08c82af388a0a6c5560e1bf23d642addd3f0cf50caeae22897b66d8fbc22bf",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:d9cb643162010f3bccc61e594fc044b56ff806e99c7af951ffec20458b0f9557",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -1718,7 +1718,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -1736,14 +1736,14 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"fail","reason":"X402_CHALLENGE_MISMATCH"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"fail","reason":"X402_CHALLENGE_MISMATCH"}
         ],
         "statementsUsed": [
           "att:967A704187FA6C1CC59FF85929988708EBCDCF0637D3DAD6B0732458D4725643",
@@ -1751,8 +1751,8 @@
           "att:333C13EA861843945A505A02B58C4DEA7918BBC065582C2E39EC13E3D2F351D9"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:046b25e12d6285af880388ae7968f8f67de5bd87aa17172adf6fd1eca86ed9d8",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:86bac2fb55b08f98fa8c183a3e6f63ec0ff2e8ee4bd22eb9b85ccadaf34fb1d0",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -1903,7 +1903,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -1921,14 +1921,14 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"fail","reason":"X402_CHALLENGE_MISMATCH"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"fail","reason":"X402_CHALLENGE_MISMATCH"}
         ],
         "statementsUsed": [
           "att:9D66BA0B463469A0DBF6C0E1C8FB70DF988B6341694C8B59F94C2890A4B5B9E9",
@@ -1936,8 +1936,8 @@
           "att:CB49C85E96457693DDADAF9E4D731CA34BAD15D3A54342C9456FC5FFCE9434BE"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:b6bc0400fb99ff51b023775057f2da42e23d9df4bcd61c5c4e61b8a2bde8db2a",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:568fb7a8eab9d5ea9cca4db5fa70b380842190b2469d8134e7cd84b3026d7a30",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -2073,7 +2073,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -2091,22 +2091,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"fail","reason":"DAILY_CAP"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"fail","reason":"DAILY_CAP"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:DA332115901E7DD2E6FDF6D9CE4F466339F91BB1B5EBBF1F193BC9D453D3F45E",
           "att:2169EC88A5EE5A840A281ACD45005037734463231EFD3142E83BE4CF32034063"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:5bbc93717dbbd8976db84f7bd2fffa372da157589e69919e9daadd18dc3c707f",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:e51a178b3b2f5441ae9013e5c520c5812adf0846609ff52c64c53c3fe5f03c1d",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -2248,7 +2248,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -2266,22 +2266,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"fail","reason":"BUDGET_EXHAUSTED"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"fail","reason":"BUDGET_EXHAUSTED"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:95C749D06E3368907F8ECC409E939879E2429F29CB7D97ACC3281BEDE94F4BFD",
           "att:A9EE6E35C88BC567E0DAE8CC116CF0769512135E8A2B99620279682296A6CD43"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:dd48152de0c64318f69d26584a60ad0bc15bcfe0685a2535895b6b3a809997a3",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:8d3c4f53096e19cd015debe3899efe0de95d185e370ea5b0a0aefbf5f9926265",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -2414,7 +2414,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -2432,22 +2432,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"fail","reason":"DAILY_CAP"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"fail","reason":"DAILY_CAP"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:EDA79B8598B751DE0162299B9513F4C04EECFA0676745EE61B06EEB1EE042A0F",
           "att:ABC4123FF54405D04B0B5B9B77E62321284238FF0945A9734B8CED9B2E889B30"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:96117a0b5fa653becdd2ac93b5fb6b2facdca3560f173c129096d85609d6c182",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:0c9d6ef16825d2068e7b4cb5b2f79aaeef4cf07845010726a224979ddef88744",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -2574,7 +2574,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -2592,22 +2592,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"fail","reason":"APPROVAL_REQUIRED"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"fail","reason":"APPROVAL_REQUIRED"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:405C687CF19C3268BF34878FF4F3459DB531C41256F1573CBA3E9D449981170D",
           "att:006C1143E64E4CB45B0610BBB80D8BBCA281C2DF03974998DB60254B2D719395"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:08a32dc808a0cc5fd8465c819e396fca7035a9958a7d89c00e928011247fce38",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:cffe14b0b57c27e05e334d6c0418b6faa1884cdd6bbbb95f030581bace4a49cb",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -2751,7 +2751,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -2769,14 +2769,14 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:85F1985E703D69A0738C776E0AA59F088B49E92DBE9AD349E90FF46F99F6DCE5",
@@ -2784,8 +2784,8 @@
           "att:E9DE45CD4C26B2FDAC11904F7C4BE7447A404D31D242E199A092490745BE20A8"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:b734b3b84eaaa7d390de4d15005a921342faf0cb04c593e1b4e5ce4f12ec9dd8",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:d2f808cd491281e8f088fd249bcd5ea364432bb223b2908d0ce4ac3c5f108802",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -2929,7 +2929,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -2947,14 +2947,14 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"fail","reason":"APPROVAL_REQUIRED"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"fail","reason":"APPROVAL_REQUIRED"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:82E8F341E03619CF160D997AAC49A14B927FE8888CB05C86E9533CFD002868FC",
@@ -2962,8 +2962,8 @@
           "att:F61136BB04A9E93962C075104D2B16C3DDE54B468A511FD7B3AE130A93696ECC"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:6f495c3d16880fc8dbc126b8f6c178f2afb514f47b1598b29e4fcc6eb006738f",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:db983a7dad7ee64cdef9b4a1f3a78ea4d178f6ad1c14fa04851f1d6f448d3726",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -3107,7 +3107,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -3125,14 +3125,14 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"fail","reason":"APPROVAL_REQUIRED"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"fail","reason":"APPROVAL_REQUIRED"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:21715F536E8EA25D46274AA6698EB4C58D35A15036DEBC86E86802D993CEB459",
@@ -3140,8 +3140,8 @@
           "att:C57E1059850BFBA53353B2912920DB2464BE8C4185ACEA0BDBBBB1272CC23072"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:a473726837fd288db58b41129592be826875c08472b390f9bf25cfd6b18b8507",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:a608b6269aba3b7d5caf1a7d991bf8b82d314e98fd994b54f572780a86e37314",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -3285,7 +3285,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -3303,14 +3303,14 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"fail","reason":"APPROVAL_REQUIRED"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"fail","reason":"APPROVAL_REQUIRED"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:A4BA3D207B7C60BA53CC12578FA00B668EAEC9E3C3B04E0EFF11991B0FD188C5",
@@ -3323,8 +3323,8 @@
             "code": "ATTESTER_NOT_IN_TERMS"
           }
         ],
-        "inputsHash": "sha256:49c254a3a85e1d23097ea2256e0d467c97f02502c43a775c8edab4e37c17906d",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:5d9d10bbb30ae78f024b98cb8f1b668ed6c67293837287be0fd78ba16687d061",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -3468,7 +3468,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -3486,14 +3486,14 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"fail","reason":"APPROVAL_REQUIRED"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"fail","reason":"APPROVAL_REQUIRED"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:BB9709E1AE82BC82A2B271D03B18A132F3B25299E6359A147F47EFFBA79E4BBE",
@@ -3506,8 +3506,8 @@
             "code": "STALE"
           }
         ],
-        "inputsHash": "sha256:d3b4d02c3d463e32ff9657db8e681d7d5cc05dfc4747d793e93bf1f924027cd9",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:bff08b213e0a8acfa22a65c1f355100862bb8edc705b0f92734680807ac7efac",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -3651,7 +3651,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -3669,14 +3669,14 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"fail","reason":"APPROVAL_REQUIRED"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"fail","reason":"APPROVAL_REQUIRED"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:9A0430F0E13A88D39CF30EFB738D89007C93033C89ADFEF0997B62F2BB488FE0",
@@ -3689,8 +3689,8 @@
             "code": "CONSUMED"
           }
         ],
-        "inputsHash": "sha256:79bebf34711a9a3ae29197ac2229ad6251ebacceb7f8a6c66674aa553e8aab6e",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:3cec3eb28e345c43bb539b72db217621093a8e091e03b03747d838234a1ccc16",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -3817,7 +3817,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -3835,22 +3835,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"fail","reason":"VENDOR_NOT_ALLOWED"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"fail","reason":"NO_MATCHING_INVOICE"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"fail","reason":"VENDOR_NOT_ALLOWED"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"fail","reason":"NO_MATCHING_INVOICE"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:E13F291BA14A428477586257D1FAF50A699954A81B12B0B9CB98CBF773CC07DE",
           "att:CD1150878D3AC3B6B60FA78F89DEF3BA0AFC53F21BF7C6086100BD75C247F360"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:d69aa5d6e18efe675b282c225b27105c05e98ab4cb16005ad5ae79bb05f9b4e7",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:4127c728440ddb76c154333c0e14504894417bd15863450973cd9363d96da8f6",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -3970,7 +3970,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -3988,22 +3988,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"fail","reason":"VENDOR_NOT_ALLOWED"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"fail","reason":"VENDOR_NOT_ALLOWED"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:DE40078AC56BC8CA423BC6006775105F1F3DF758F5043B3494720EB1E828B6F0",
           "att:3A9935DB28A36B537618936205ABE0F138058EE30E3D703CF9AA69C7B36ED478"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:585f30f00a9331cde4a95ef64f0119ac5bda13d10dc08c0b41437a7e22be9624",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:a32d13545692a91f396b0b128f39a7dfd1e71245ed113a050d8663859085133d",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -4123,7 +4123,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -4141,22 +4141,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"fail","reason":"VENDOR_NOT_ALLOWED"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"fail","reason":"VENDOR_NOT_ALLOWED"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:498B4E2E32502A6D498480D172CC33723004A901D855437E6703BADF35A98F25",
           "att:2FA357F9623C78FF831B0C2F1C1CEC627009500D1033AA093B7E2D4443834261"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:e67eef3f924956acf80c63737e88f9153e10353cf975e342dea484817cdab825",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:cb30b9b312a945f5cf0b0ebd6f17ad233d31dc9a01c78013e1326d426add4999",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -4283,7 +4283,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -4301,22 +4301,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"fail","reason":"NO_MATCHING_INVOICE"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"fail","reason":"NO_MATCHING_INVOICE"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:1A33435318D643927A78F5EA29959AF29DACF43A8287CC471FC9C5882F8DA987",
           "att:00D28AC42D112648A28A3B5A1AD7BC961BBB496E396F89B3EC06D79B0B656DDF"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:b25db76b16512c8c2b47ded3337c9ae6c4c7334ae25244ab12e1a47f22f112f1",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:dde0797a4397a567716278c71d4ea5c296988439d8a14abc93feab3a156ea2a5",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -4443,7 +4443,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -4461,22 +4461,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"fail","reason":"NO_MATCHING_INVOICE"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"fail","reason":"NO_MATCHING_INVOICE"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:A12C4954E01983A7F9B1ABF33B069A935BF5A84ED7EC7F3CAD23012F1C000A6F",
           "att:A0FA7EB65930AB0185E61FD6A12A1A5E12A1ED2858BD08792452319BA68A3474"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:20e2934b54c97af161b494fbd285d3f9ef034baabd4af910623e172ca1b5eced",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:7708d0a5416859a354508034b873e6182404cd8ebdef6e239e386ba329501a80",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -4603,7 +4603,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -4621,22 +4621,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"fail","reason":"WRONG_ISSUER"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:8F90A644A39A4EF4181B8367ED5BFD0F7B1CEC6B53615558E10D86D58A23469E",
           "att:740E17B0666C9634392440CA46DABCA2E87D348C49BE1621FFC5052B3BBCC8A7"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:b0e24b4f3eab22210930b053cff60c3a6197991b1bcdd7c4f5386be9492f7335",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:2a2ce11037f9d012ccc252f8c06dfdad5039021fe75d3abfec6fb35419d74023",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -4786,7 +4786,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -4804,22 +4804,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"fail","reason":"TX_SHAPE"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"fail","reason":"TX_SHAPE"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:67D48C32DFC546326144364C463D73327AB5ADB791C9D0A69622105E56B84E8F",
           "att:7821C15F253A9A89743F192A3BE3903FCC0A351F2FACFB5FBF262D22E23DB3C2"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:77f92949ceeed47aefd295d09f63521cf9fba234ad8df52d29bf4b6108715317",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:271a397af9e47707259131b24bdb158cda9cbc6b118a52e3e9e8c800346af151",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -4946,7 +4946,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -4964,22 +4964,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:B101B65BD3032AD87272C2C73CF1FF0E9A34D81C499C55DB52F927C49168A027",
           "att:4318F4169EE23B4256A7DE7F2958EA1399839D7B7EA8D15CC0803750C58C9E5A"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:fb521a5bfdee8ce932af1c31a0ec48d2f55ee12576953ff7078d6c6343c9eacd",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:dbd639615b43ab8e8288c022ec546915404583b11e678643a95971cf760ff690",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -5105,7 +5105,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -5123,22 +5123,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:B52AA84DC26BE80F1922FEA8D73E6DD9E216AFCDCD8B67358A2F3529057BA369",
           "att:485D7E52D89EE3B552C336E78AF91B69DC7A02F5FA9C8485C82CD8CA262C1393"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:ac67e3726ddd2aaefa712974813c1f10f9a27a62945f57082a226b3fa95d8840",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:9f0ba471fc58422e240e5f378d41f17bf4271a4da78b111d35fffafb2519b83a",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -5265,7 +5265,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -5283,22 +5283,22 @@
           {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
           {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W0","result":"fail","reason":"MANDATE_INVALID"},
-          {"layer":"pol_procurement@1.3.0","id":"W1","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W2","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W3","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W4","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W5","result":"n/a"},
-          {"layer":"pol_procurement@1.3.0","id":"W6","result":"pass"},
-          {"layer":"pol_procurement@1.3.0","id":"W7","result":"n/a"}
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"fail","reason":"MANDATE_INVALID"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
         ],
         "statementsUsed": [
           "att:0CBC0114E35D5ACCDB6D8F256215D7260F348BEE5CE70CF6F38E016C929449B3",
           "att:7FFCDAD1E4B8386AB71D76D2069A029E776D21EF4432E00227585E5BBB4BDD25"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:40dde17a3d8d707bfa20d7bcd553bf67d47ddbddb241b0f9ade81adce87d9078",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:a00618a1d61476e9bd316eb1bae941ed3ff1c543935c2f1ff43fffd121f3fc18",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -5425,7 +5425,7 @@
         "template": "owner-wallet/procurement@1",
         "layers": [
           "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
-          "att:77AC5AE041A22866D6948C917E02D872C7821610C337451C1A4190750782F0C3"
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
         ]
       },
       "expect": {
@@ -5450,8 +5450,8 @@
           "att:ECDC99BEDDA1B1A0267EF4BEB8E736E546EA7A511986DFD0356C589A50233A36"
         ],
         "statementsRejected": [],
-        "inputsHash": "sha256:55ec892dd3aa48ca4565f132842678b0d2103d7b06ca9ccd95eea4e6d8ed6c6f",
-        "effectiveHash": "att:02E5B08C58BA8607ADB2FF678D7937C424226308AAC1AF347D9C244F0B9F8CCD"
+        "inputsHash": "sha256:54cce3381936ea90a7b9c138d8c8ecb5efbfa16ebe00da6d12d4beaa4651b9bc",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     },
     {
@@ -40536,6 +40536,400 @@
         "statementsRejected": [],
         "inputsHash": "sha256:e09682582276517fe9aa6720eb00ba08a9d2463635d085c3d81ee9633cbf2e1d",
         "effectiveHash": "att:131DC0862E18BD369AE9A27524D6F5D9573D49E1401EBCC028BF8CBFB8B8DA3D"
+      }
+    },
+    {
+      "name": "b1.spend.batch-invoice-twice",
+      "description": "Batch pays one vendor twice against a single invoice for one payment",
+      "input": {
+        "stage": "spend",
+        "proposedTx": {
+          "TransactionType": "Batch",
+          "Account": "rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m",
+          "Flags": 65536,
+          "Fee": "60",
+          "Sequence": 21,
+          "LastLedgerSequence": 98811254,
+          "SigningPubKey": "",
+          "RawTransactions": [
+            {
+              "RawTransaction": {
+                "TransactionType": "Payment",
+                "Account": "rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m",
+                "Destination": "rnFkghw4HHBzP2vZyx7z91pBzUVhryrTP2",
+                "Amount": {
+                  "currency": "524C555344000000000000000000000000000000",
+                  "issuer": "rNBRjeCiMyAZRaU3fpZit24EHEnpk4o5yU",
+                  "value": "400"
+                },
+                "Fee": "0",
+                "SigningPubKey": "",
+                "Sequence": 22,
+                "Flags": 1073741824
+              }
+            },
+            {
+              "RawTransaction": {
+                "TransactionType": "Payment",
+                "Account": "rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m",
+                "Destination": "rnFkghw4HHBzP2vZyx7z91pBzUVhryrTP2",
+                "Amount": {
+                  "currency": "524C555344000000000000000000000000000000",
+                  "issuer": "rNBRjeCiMyAZRaU3fpZit24EHEnpk4o5yU",
+                  "value": "400"
+                },
+                "Fee": "0",
+                "SigningPubKey": "",
+                "Sequence": 23,
+                "Flags": 1073741824
+              }
+            }
+          ],
+          "Memos": [
+            {"Memo":{"MemoType":"656E672F6261736973","MemoData":"7370656E64"}},
+            {"Memo":{"MemoType":"656E672F696E766F696365","MemoData":"696E763A323032362D51342D30303432"}}
+          ]
+        },
+        "engagement": {
+          "engagementId": "eng_b1_fixture",
+          "template": "owner-wallet/procurement@1",
+          "account": "rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m",
+          "asset": "RLUSD",
+          "parties": {
+            "owner": "r9nohWDP8h2og3xZ1ffMC2FmukHtwm92yv",
+            "agent": "rpgGVUHrovpDHqPKfzT9VtJPcv1wSiRsU5",
+            "cosigner": "rpEiz7ejQw57sPaq3EAVJ1GYARTfi3ERxg"
+          },
+          "attesters": {
+            "approver": {"accounts":["r9jc4T8fdWG5Sitix4YQfDHLJXJoXTZQch"]},
+            "vendor": {"accounts":["rnFkghw4HHBzP2vZyx7z91pBzUVhryrTP2","rfedwtcsr6d3JfmW55oXNrFf3rQSJCSACE"]}
+          },
+          "state": "OPEN",
+          "consumed": [],
+          "trust": {
+            "kyb.issuer": "r3RrAKhsZHhrXustBbkCpQnvifJxw61Q7u",
+            "rlusd.issuer": "rNBRjeCiMyAZRaU3fpZit24EHEnpk4o5yU"
+          }
+        },
+        "mandate": {
+          "v": "eng.att/1",
+          "observedAt": "2026-11-18T09:00:00Z",
+          "issuedAt": "2026-11-18T09:00:01Z",
+          "nonce": "000000000000000000000000000001e3",
+          "attester": {"account":"r9nohWDP8h2og3xZ1ffMC2FmukHtwm92yv","kind":"PRINCIPAL"},
+          "type": "party.mandate/1",
+          "engagementId": "eng_b1_fixture",
+          "subject": {"mandateId":"mnd_q4_cloud"},
+          "claim": {
+            "purpose": "Q4 cloud & data spend",
+            "budget": "50000.00",
+            "dailyCap": "10000.00",
+            "vendors": ["rnFkghw4HHBzP2vZyx7z91pBzUVhryrTP2","rfedwtcsr6d3JfmW55oXNrFf3rQSJCSACE"],
+            "expires": "2026-12-31T23:59:59Z"
+          },
+          "proof": {
+            "alg": "xrpl-ed25519",
+            "publicKey": "ED99A135DE205067BE2D98168CBB601A43CE28E9C27ED4A7F2D780C47221346A7B",
+            "signature": "AB9B7B521DB331AA60C52B2C23DDCFF8F772DD1DD136914FAB46BCE1FED8C7E28C2435F8D239EC3B99B3FAEFFA69879D143C0E78B376AFEDDE65D96FE984E50D"
+          },
+          "id": "att:89804DE1C915562A2A8969A4161D8F8206C452FD38A912267018E820A09C76D9"
+        },
+        "statements": [
+          {
+            "v": "eng.att/1",
+            "observedAt": "2026-11-18T09:00:00Z",
+            "issuedAt": "2026-11-18T09:00:01Z",
+            "nonce": "000000000000000000000000000001e2",
+            "attester": {"account":"rnFkghw4HHBzP2vZyx7z91pBzUVhryrTP2","kind":"VENDOR"},
+            "type": "party.invoice/1",
+            "engagementId": "eng_b1_fixture",
+            "subject": {"invoiceRef":"inv:2026-Q4-0042"},
+            "claim": {"invoiceRef":"inv:2026-Q4-0042","amount":"400.00","currency":"RLUSD","po":"PO-7731"},
+            "proof": {
+              "alg": "xrpl-ed25519",
+              "publicKey": "EDD03F45C171BEC1C8EBC761FDDEA439A36E235E8C9B04EFDE3EC76B18C1E362E3",
+              "signature": "657DD8D2558782B91395EDCF7E501FF44514C01402782E69222658005DE1603D1E39B80D0F7D1BBE8763096898856B9F1C5A2C5FF2044EC17CEC8772A219D808"
+            },
+            "id": "att:B354CC3B0B35F893B8071921AFF92B34D449D9708F389AD6A218C2A868D02F8C"
+          }
+        ],
+        "ledger": {
+          "index": 98811234,
+          "hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "closeTime": "2026-11-18T09:33:10Z",
+          "baseFeeDrops": "10",
+          "reserveIncDrops": "200000",
+          "accounts": {
+            "rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m": {
+              "exists": true,
+              "masterDisabled": true,
+              "regularKey": null,
+              "ownerObjects": {"trustlines":1,"signerList":true,"tickets":[],"other":0}
+            }
+          },
+          "balances": {"rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m":{"RLUSD":"50000"}},
+          "credentials": [
+            {
+              "issuer": "r3RrAKhsZHhrXustBbkCpQnvifJxw61Q7u",
+              "subject": "rnFkghw4HHBzP2vZyx7z91pBzUVhryrTP2",
+              "type": "KYB_VERIFIED",
+              "accepted": true,
+              "expiration": null
+            },
+            {
+              "issuer": "r3RrAKhsZHhrXustBbkCpQnvifJxw61Q7u",
+              "subject": "rfedwtcsr6d3JfmW55oXNrFf3rQSJCSACE",
+              "type": "KYB_VERIFIED",
+              "accepted": true,
+              "expiration": null
+            }
+          ],
+          "history": {"rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m":[]}
+        },
+        "inflight": [],
+        "template": "owner-wallet/procurement@1",
+        "layers": [
+          "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
+        ]
+      },
+      "expect": {
+        "decision": "REFUSE",
+        "failing": ["W6"],
+        "results": [
+          {"layer":"pol_baseline@1.1.0","id":"B1","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B2","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B3","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B4","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B5","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B6","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B7","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B8","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"fail","reason":"NO_MATCHING_INVOICE"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
+        ],
+        "statementsUsed": [
+          "att:89804DE1C915562A2A8969A4161D8F8206C452FD38A912267018E820A09C76D9",
+          "att:B354CC3B0B35F893B8071921AFF92B34D449D9708F389AD6A218C2A868D02F8C"
+        ],
+        "statementsRejected": [],
+        "inputsHash": "sha256:c2c3c2b357865577b100783f04914e6859e23a1a56db71c0a6b824c25fc2027d",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
+      }
+    },
+    {
+      "name": "b1.spend.batch-two-vendors",
+      "description": "Batch pays two vendors, each against its own invoice",
+      "input": {
+        "stage": "spend",
+        "proposedTx": {
+          "TransactionType": "Batch",
+          "Account": "rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m",
+          "Flags": 65536,
+          "Fee": "60",
+          "Sequence": 21,
+          "LastLedgerSequence": 98811254,
+          "SigningPubKey": "",
+          "RawTransactions": [
+            {
+              "RawTransaction": {
+                "TransactionType": "Payment",
+                "Account": "rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m",
+                "Destination": "rnFkghw4HHBzP2vZyx7z91pBzUVhryrTP2",
+                "Amount": {
+                  "currency": "524C555344000000000000000000000000000000",
+                  "issuer": "rNBRjeCiMyAZRaU3fpZit24EHEnpk4o5yU",
+                  "value": "400"
+                },
+                "Fee": "0",
+                "SigningPubKey": "",
+                "Sequence": 22,
+                "Flags": 1073741824
+              }
+            },
+            {
+              "RawTransaction": {
+                "TransactionType": "Payment",
+                "Account": "rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m",
+                "Destination": "rfedwtcsr6d3JfmW55oXNrFf3rQSJCSACE",
+                "Amount": {
+                  "currency": "524C555344000000000000000000000000000000",
+                  "issuer": "rNBRjeCiMyAZRaU3fpZit24EHEnpk4o5yU",
+                  "value": "300"
+                },
+                "Fee": "0",
+                "SigningPubKey": "",
+                "Sequence": 23,
+                "Flags": 1073741824
+              }
+            }
+          ],
+          "Memos": [
+            {"Memo":{"MemoType":"656E672F6261736973","MemoData":"7370656E64"}},
+            {"Memo":{"MemoType":"656E672F696E766F696365","MemoData":"696E763A323032362D51342D30303432"}}
+          ]
+        },
+        "engagement": {
+          "engagementId": "eng_b1_fixture",
+          "template": "owner-wallet/procurement@1",
+          "account": "rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m",
+          "asset": "RLUSD",
+          "parties": {
+            "owner": "r9nohWDP8h2og3xZ1ffMC2FmukHtwm92yv",
+            "agent": "rpgGVUHrovpDHqPKfzT9VtJPcv1wSiRsU5",
+            "cosigner": "rpEiz7ejQw57sPaq3EAVJ1GYARTfi3ERxg"
+          },
+          "attesters": {
+            "approver": {"accounts":["r9jc4T8fdWG5Sitix4YQfDHLJXJoXTZQch"]},
+            "vendor": {"accounts":["rnFkghw4HHBzP2vZyx7z91pBzUVhryrTP2","rfedwtcsr6d3JfmW55oXNrFf3rQSJCSACE"]}
+          },
+          "state": "OPEN",
+          "consumed": [],
+          "trust": {
+            "kyb.issuer": "r3RrAKhsZHhrXustBbkCpQnvifJxw61Q7u",
+            "rlusd.issuer": "rNBRjeCiMyAZRaU3fpZit24EHEnpk4o5yU"
+          }
+        },
+        "mandate": {
+          "v": "eng.att/1",
+          "observedAt": "2026-11-18T09:00:00Z",
+          "issuedAt": "2026-11-18T09:00:01Z",
+          "nonce": "000000000000000000000000000001e7",
+          "attester": {"account":"r9nohWDP8h2og3xZ1ffMC2FmukHtwm92yv","kind":"PRINCIPAL"},
+          "type": "party.mandate/1",
+          "engagementId": "eng_b1_fixture",
+          "subject": {"mandateId":"mnd_q4_cloud"},
+          "claim": {
+            "purpose": "Q4 cloud & data spend",
+            "budget": "50000.00",
+            "dailyCap": "10000.00",
+            "vendors": ["rnFkghw4HHBzP2vZyx7z91pBzUVhryrTP2","rfedwtcsr6d3JfmW55oXNrFf3rQSJCSACE"],
+            "expires": "2026-12-31T23:59:59Z"
+          },
+          "proof": {
+            "alg": "xrpl-ed25519",
+            "publicKey": "ED99A135DE205067BE2D98168CBB601A43CE28E9C27ED4A7F2D780C47221346A7B",
+            "signature": "3520A2462FA5DC7061464A4D997FB40951A25C40B9CC6E720419EAEDC0780BB0B438E401807E8D573C0AC5B9A5BA34404F67E1834B429D1E9224444850E4E60D"
+          },
+          "id": "att:532F1DDA90F9F64A657D692F6BDBF57F255C1B63F9F0E0D8CDB99C91E9050EBF"
+        },
+        "statements": [
+          {
+            "v": "eng.att/1",
+            "observedAt": "2026-11-18T09:00:00Z",
+            "issuedAt": "2026-11-18T09:00:01Z",
+            "nonce": "000000000000000000000000000001e5",
+            "attester": {"account":"rnFkghw4HHBzP2vZyx7z91pBzUVhryrTP2","kind":"VENDOR"},
+            "type": "party.invoice/1",
+            "engagementId": "eng_b1_fixture",
+            "subject": {"invoiceRef":"inv:2026-Q4-0042"},
+            "claim": {"invoiceRef":"inv:2026-Q4-0042","amount":"400.00","currency":"RLUSD","po":"PO-7731"},
+            "proof": {
+              "alg": "xrpl-ed25519",
+              "publicKey": "EDD03F45C171BEC1C8EBC761FDDEA439A36E235E8C9B04EFDE3EC76B18C1E362E3",
+              "signature": "13BD003CE7C626259BEB9F1F423CD9C73BFE19D97B421998B863C3A7BC7378CCCBB81F0CBA0095C2233F7F99645D8B130E81C88A41D8A7D9589BB37DB2AA580C"
+            },
+            "id": "att:5FBBE273D1C51D1EE95BBB1B31B0D70556E92848119111C0A8CE1236DD1CAA79"
+          },
+          {
+            "v": "eng.att/1",
+            "observedAt": "2026-11-18T09:00:00Z",
+            "issuedAt": "2026-11-18T09:00:01Z",
+            "nonce": "000000000000000000000000000001e6",
+            "attester": {"account":"rfedwtcsr6d3JfmW55oXNrFf3rQSJCSACE","kind":"VENDOR"},
+            "type": "party.invoice/1",
+            "engagementId": "eng_b1_fixture",
+            "subject": {"invoiceRef":"inv:2026-Q4-0042"},
+            "claim": {"invoiceRef":"inv:2026-Q4-0042","amount":"300.00","currency":"RLUSD","po":"PO-7731"},
+            "proof": {
+              "alg": "xrpl-ed25519",
+              "publicKey": "EDF7143C95D0DF2A3D2A966046E7BDE9261696A10B646A980B50060E8E979104DD",
+              "signature": "A70486FC9E1C9D86D56F2AF44E0FF22D278E08DBA28DBFC7F7B221B2BBF948F244E5214B6A6E370DD21E913013ECD7AAE2DD7E55FAC28B93404FE55BABE4940F"
+            },
+            "id": "att:95C7BC4275B4FE2E00940C4B68D3EC0A2C0348968784BE9550C59E48E360536F"
+          }
+        ],
+        "ledger": {
+          "index": 98811234,
+          "hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "closeTime": "2026-11-18T09:33:10Z",
+          "baseFeeDrops": "10",
+          "reserveIncDrops": "200000",
+          "accounts": {
+            "rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m": {
+              "exists": true,
+              "masterDisabled": true,
+              "regularKey": null,
+              "ownerObjects": {"trustlines":1,"signerList":true,"tickets":[],"other":0}
+            }
+          },
+          "balances": {"rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m":{"RLUSD":"50000"}},
+          "credentials": [
+            {
+              "issuer": "r3RrAKhsZHhrXustBbkCpQnvifJxw61Q7u",
+              "subject": "rnFkghw4HHBzP2vZyx7z91pBzUVhryrTP2",
+              "type": "KYB_VERIFIED",
+              "accepted": true,
+              "expiration": null
+            },
+            {
+              "issuer": "r3RrAKhsZHhrXustBbkCpQnvifJxw61Q7u",
+              "subject": "rfedwtcsr6d3JfmW55oXNrFf3rQSJCSACE",
+              "type": "KYB_VERIFIED",
+              "accepted": true,
+              "expiration": null
+            }
+          ],
+          "history": {"rDBgYfotqyKT179vHehHnBnQc6FpfTwe9m":[]}
+        },
+        "inflight": [],
+        "template": "owner-wallet/procurement@1",
+        "layers": [
+          "att:D378635B36159F619C6029AECE7A5AA4C49969148044EE803E88591ADE4D9B59",
+          "att:933773987A72A436096B31459E1CA0AF7ED20A613826331297E2F79B10CEA81F"
+        ]
+      },
+      "expect": {
+        "decision": "SIGN",
+        "failing": [],
+        "results": [
+          {"layer":"pol_baseline@1.1.0","id":"B1","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B2","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B3","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B4","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B5","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B6","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B7","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B8","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B9","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B10","result":"pass"},
+          {"layer":"pol_baseline@1.1.0","id":"B11","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W0","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W1","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W2","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W3","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W4","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W5","result":"n/a"},
+          {"layer":"pol_procurement@1.4.0","id":"W6","result":"pass"},
+          {"layer":"pol_procurement@1.4.0","id":"W7","result":"n/a"}
+        ],
+        "statementsUsed": [
+          "att:532F1DDA90F9F64A657D692F6BDBF57F255C1B63F9F0E0D8CDB99C91E9050EBF",
+          "att:5FBBE273D1C51D1EE95BBB1B31B0D70556E92848119111C0A8CE1236DD1CAA79",
+          "att:95C7BC4275B4FE2E00940C4B68D3EC0A2C0348968784BE9550C59E48E360536F"
+        ],
+        "statementsRejected": [],
+        "inputsHash": "sha256:dc0b040e36929edae3b5cb75cebdb64fb1c2581cd06497519440f4d483c3b579",
+        "effectiveHash": "att:4DE4D000BDAF5449123F68329AEDECE1483B9F2A4FAA8C9837E01FAEBDD5C1B1"
       }
     }
   ]

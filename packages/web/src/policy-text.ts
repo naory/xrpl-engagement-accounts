@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { ruleExplanations, type PolicyDoc } from '@eng/policy'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
-const POLICY_FILES = ['policies/baseline@1.1.0.json', 'policies/procurement@1.3.0.json']
+const POLICY_FILES = ['policies/baseline@1.1.0.json', 'policies/procurement@1.4.0.json']
 
 export interface PolicyText {
   generatedBy: string

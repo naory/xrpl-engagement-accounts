@@ -382,7 +382,7 @@ The outcome is that an MPCP-governed machine wallet can **graduate** to an owner
     { "id": "W4", "check": "history.outflow('RLUSD', duration('2160h')) + inflight.outflow('RLUSD') + def.spendNow <= amt(mandate.budget, 'RLUSD')", "reason": "BUDGET_EXHAUSTED" },
     { "id": "W5", "when": "def.spendNow > amt(params.approvalThreshold, 'RLUSD')",
       "check": "tx.payouts.count() == 1 && att.list('approval.payment/1', 'approver').exists(a, a.subject.intentHash == tx.intentHash() && now < timestamp(a.claim.notAfter))", "reason": "APPROVAL_REQUIRED" },
-    { "id": "W6", "check": "tx.payouts.items.all(p, att.list('party.invoice/1', 'vendor').exists(i, i.attester.account == p.to && amt(i.claim.amount, 'RLUSD') == p.amount && i.claim.invoiceRef == tx.memo('eng/invoice')))", "reason": "NO_MATCHING_INVOICE" },
+    { "id": "W6", "check": "tx.payouts.destinations().size() == tx.payouts.count() && tx.payouts.items.all(p, att.list('party.invoice/1', 'vendor').exists(i, i.attester.account == p.to && amt(i.claim.amount, 'RLUSD') == p.amount && i.claim.invoiceRef == tx.memo('eng/invoice')))", "reason": "NO_MATCHING_INVOICE" },
     { "id": "W7", "when": "hasTx && att.list('payment.challenge/1', 'agent').size() > 0",
       "check": "tx.payouts.count() == 1 && def.paymentChallenge.claim.payTo in tx.payouts.destinations() && tx.payouts.to(def.paymentChallenge.claim.payTo, 'RLUSD') == amt(def.paymentChallenge.claim.amount, 'RLUSD') && tx.boundToInvoice(def.paymentChallenge.claim.invoiceId)", "reason": "X402_CHALLENGE_MISMATCH" }
   ]}
@@ -391,7 +391,7 @@ The outcome is that an MPCP-governed machine wallet can **graduate** to an owner
 
 `definitions.paymentChallenge = att.latest('payment.challenge/1', 'agent')`.
 
-The shipped version is [`policies/procurement@1.3.0.json`](../../policies/procurement@1.3.0.json): the caps come from the signed mandate (`mandate.dailyCap`, `mandate.budget`), and `tx.intentHash()` binds an approval to (destination, amount, invoice reference), not to the transaction hash, so re-sequencing or re-fee'ing doesn't invalidate it.
+The shipped version is [`policies/procurement@1.4.0.json`](../../policies/procurement@1.4.0.json): the caps come from the signed mandate (`mandate.dailyCap`, `mandate.budget`), and `tx.intentHash()` binds an approval to (destination, amount, invoice reference), not to the transaction hash, so re-sequencing or re-fee'ing doesn't invalidate it.
 
 **W7** binds the co-signature to the purchase. When the agent pays an x402 or MPP merchant it submits a self-attested [`payment.challenge/1`](attestations.md#8-claim-type-registry) statement (destination, amount, `invoiceId`, resource); W7 then refuses to sign unless the single payout's destination and amount match it and `tx.boundToInvoice(invoiceId)` holds — true when the payment carries `InvoiceID == SHA-256(invoiceId)` (the x402 `exact` scheme) or an `eng/invoice` memo equal to `invoiceId` (the `prepaid` scheme). It is `n/a` for ordinary vendor payments that declare no challenge. This is a consistency guard: it keeps the engagement account from co-signing a payment that doesn't settle the purchase the agent was told about ([x402 research](../research/x402-multisig.md)). It does not add trust about the merchant — the mandate/vendor rules (W2) and the merchant's own x402 verify still govern that.
 

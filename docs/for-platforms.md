@@ -36,7 +36,7 @@ t54 here is the Testnet facilitator. The default URL is `https://xrpl-facilitato
 
 The payment sets `SendMax` to the same currency, issuer, and value as `Amount` (`Amount` (`packages/cosigner/demo/x402/t54-payment.ts:38`), `SendMax` (`packages/cosigner/demo/x402/t54-payment.ts:39`)). `Memos` has three entries (`Memos` (`packages/cosigner/demo/x402/t54-payment.ts:47`)). The first is t54's untyped memo, whose only field is `MemoData` (`MemoData` (`packages/cosigner/demo/x402/t54-payment.ts:48`)). The second is a typed `eng/basis` memo (`typedMemo` (`packages/cosigner/demo/x402/t54-payment.ts:49`)). The third is a typed `eng/invoice` memo (`typedMemo` (`packages/cosigner/demo/x402/t54-payment.ts:50`)).
 
-The co-signer reads `MemoType` and stores the memo only when that type decodes to a non-empty string (`MemoType` (`packages/policy/src/facts.ts:83`), `MemoData` (`packages/policy/src/facts.ts:84`)). The untyped memo has no `MemoType`, so it does not satisfy those rules. Baseline B8 requires an `eng/basis` memo (`basis` (`policies/baseline@1.1.0.json:177`)). Procurement W6 requires `eng/invoice` to equal the vendor invoice (`invoice` (`policies/procurement@1.3.0.json:80`)).
+The co-signer reads `MemoType` and stores the memo only when that type decodes to a non-empty string (`MemoType` (`packages/policy/src/facts.ts:83`), `MemoData` (`packages/policy/src/facts.ts:84`)). The untyped memo has no `MemoType`, so it does not satisfy those rules. Baseline B8 requires an `eng/basis` memo (`basis` (`policies/baseline@1.1.0.json:177`)). Procurement W6 requires `eng/invoice` to equal the vendor invoice (`invoice` (`policies/procurement@1.4.0.json:80`)).
 
 ## What the arbiter runs
 
