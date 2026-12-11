@@ -12,11 +12,6 @@ This file tracks what's next, highest-leverage first.
    on the bounded-agent-wallet, and one marketplace on bonds.
 2. **Security test matrix.** Turn the README threat-model rows into explicit negative
    vectors/tests (building on D8/D10-style cases), ahead of an external review.
-3. **Adapter: `verifyExactPayload` unfunded-signer + `lsfDisableMaster` tests.** Align the reference
-   verifier with `rippled`'s `checkMultiSign` (signer accounts need not exist — the key derives to
-   the signer address; a signer's own master key is refused under `lsfDisableMaster` even if its
-   `RegularKey` equals its address), from the t54 review. Feeds the upstream amendment's conformance
-   set.
 
 Demo and agent tooling:
 
@@ -44,19 +39,6 @@ Product build-out already queued:
 - **Publish and the registry npx command (T26).** T24 proves the packed command, not the registry. CI installs the `@eng/core`, `@eng/policy`, `@eng/ledger`, and `@eng/agent-mcp` tarballs in a scratch directory and runs `npx --no-install eng-mcp` (and `node_modules/.bin/eng-mcp`). `tools/list` is exactly `propose_payment`, `submit_payment`, `pay_vendor`, and `engagement_status`, and every stdout line is JSON-RPC. T26 publishes the set. Its check is `npx --yes --package <name> eng-mcp` listing those four tools. T24 does not publish, and it leaves `private: true`, `0.1.0`, and the `@eng` name in place.
 - **Windows pack-smoke.** `scripts/pack-smoke.ts` spawns `npx`. A Windows CI job has to spawn `npx.cmd` instead. There is no Windows CI job today.
 - **Demo IOU currency code.** `eng open` labels its minted demo token `RLUSD`. Follow-up: use a distinct code such as `DMO` so the demo issuer cannot be read as RLUSD.
-
-## Platform track (XRPL only, no start date)
-
-A template-authoring guide for platforms, plus a validate-template check. It has no start date and no order relative to metered@1. This entry does not write the guide or the check.
-
-Exit criteria:
-
-- The guide walks through writing one template end to end.
-- The check rejects a bad schema.
-- The check rejects signer weights other than 3/3/4/2 with quorum 7 unless an override is explicitly declared. `shopping@1`'s quorum-2 owner wallet is the expected declared exception.
-- The check rejects an attester slot or statement type that isn't in the registry.
-- All five current templates pass: marketplace-escrow, procurement, job-escrow, asset-transfer, and shopping.
-- The guide repeats the trust disclosures and says plainly that the check cannot catch collusion between an attester and a party.
 
 ## Marketplace escrow follow-ups
 
@@ -121,6 +103,12 @@ The same label is in [`docs/SCOPE.md`](docs/SCOPE.md#product-status).
   [README §14](README.md#14-future-research), [docs/research/cosign.md](docs/research/cosign.md).
 
 ## Done (recent)
+
+- **Template authoring guide and validate-template (#54).** A guide for writing one template end to end, plus `npm run validate-template`. The check rejects a bad schema, signer weights other than 3/3/4/2 with quorum 7 unless an override is explicitly declared (`shopping@1`'s quorum-2 owner wallet is that exception), and an attester slot or statement type that isn't in the registry. marketplace-escrow, procurement, job-escrow, asset-transfer, and shopping pass. The guide repeats the trust disclosures and says the check cannot catch collusion between an attester and a party. `hotel@1` and `hotel@2` stay frozen and fail that check.
+
+- **Attester registry (#55).** One versioned registry (`attesters/*.json`) is what `validate-templates` (V18), `validate-template` (A4), the co-signer (register and ingest), `decide`, and the arbiter's check 5 load. The hard-coded slot list from #54 is gone. A missing `types` list uses the slot's types. Delivery slots cannot be a party. Approver and vendor may name the owner, the principal, or `deleteTo`.
+
+- **Attester registry drift warning (#56).** The co-signer compares each open deal's pinned attester hashes with the loaded registry and logs `attester_registry_drift` when a slot changes or disappears. The warning does not block, refuse, or quarantine. A deal with no pin stays silent.
 
 - **`eng open` (T23).** `npm run eng -- open --template procurement@1` funds a Testnet cast, mints a demo IOU (not RLUSD), opens `owner-wallet/procurement@1`, and registers it with the local co-signer from `local.json`. Seeds go to stdout with a TESTNET ONLY banner. The bearer is not printed; `COSIGNER_API_TOKEN_FILE` is the path. Registration retries a 503 or a connection error three times and does not retry 4xx. Devnet and a co-signer started with `ENG_RLUSD_ISSUER` are refused.
 - **One-command local co-signer (T17).** `npm run cosigner:local` binds loopback, generates an ed25519 Testnet key and a bearer token under the data dir on first run, keeps SQLite state and the tick scheduler across a restart, and writes `local.json` (url, address, public key, network, token path) for `eng open`. `/v1` requires the bearer. Known Testnet hosts only. `npm run cosigner` is unchanged.

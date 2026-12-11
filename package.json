@@ -61,7 +61,7 @@
     "tsx": "^4.19.0",
     "typescript": "5.9.3",
     "vitest": "^5.0.3",
-    "x402-xrpl-settlement-adapter": "^0.5.1",
+    "x402-xrpl-settlement-adapter": "file:vendor/x402-xrpl-settlement-adapter-118bb51.tgz",
     "xrpl": "5.3.0"
   }
 }
