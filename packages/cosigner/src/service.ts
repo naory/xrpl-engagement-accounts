@@ -9,7 +9,7 @@ import * as keypairs from 'ripple-keypairs'
 import { encodeForMultisigning } from 'ripple-binary-codec'
 import { Amount, accountKeyAuthorized, attesterRegistryDrift, checkAttesterStatement, checkAttesterTerms, documentHash, formatAmount, newNonce, parseAmount, signStatementAsync, signerBlob, verifyStatement, zero, type AssetDef, type AttesterRegistry, type DeliveryProof, type Signer, type Statement, type Template } from '@eng/core'
 import {
-  Assets, LedgerFacts, REGISTRY, TxFacts, baselineFor, canonicalTrust, celDurationMs, decide, decisionStatementBody, isClassicAddress, layerHash, nightsElapsed, resolvePolicy, resolvedAssets, withCanonicalTrust,
+  Assets, LedgerFacts, REGISTRY, TxFacts, consumptionKeys, baselineFor, canonicalTrust, celDurationMs, decide, decisionStatementBody, isClassicAddress, layerHash, nightsElapsed, resolvePolicy, resolvedAssets, withCanonicalTrust,
   type Decision, type EngagementRecord, type InflightEntry, type LedgerSnapshot, type PolicyDoc, verifyStatements,
 } from '@eng/policy'
 import { shippedAttesterDeny, shippedAttesterRegistry } from './attester-library.ts'
@@ -1122,7 +1122,7 @@ export class CosignerService {
         payouts: facts.payouts.items.map((p) => ({ to: p.to, asset: p.asset, value: p.value })),
         outer: seqOf(tx),
         payments: facts.innerRaw.filter((i) => i.TransactionType === 'Payment').map(seqOf),
-        reserved: statements.filter((s) => used.has(s.id) && REGISTRY[s.type]?.singleUse).map((s) => s.id),
+        reserved: [...new Set(statements.filter((s) => used.has(s.id) && REGISTRY[s.type]?.singleUse).flatMap(consumptionKeys))],
         decidedAtLedger: ledger.index,
       }
       draft.inflight.push(entry)

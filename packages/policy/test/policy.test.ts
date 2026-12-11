@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { signStatement, verifyStatement } from '@eng/core'
-import { createEnvironment, Assets, REGISTRY, REGISTRY_VERSION, TxFacts, decide, decisionStatementBody, lintPolicy, type DecideInput, type Decision, type PolicyDoc } from '@eng/policy'
+import { createEnvironment, Assets, REGISTRY, consumptionKeys, REGISTRY_VERSION, TxFacts, decide, decisionStatementBody, lintPolicy, type DecideInput, type Decision, type PolicyDoc } from '@eng/policy'
 import {
   LEDGER_INDEX, NOW, W, b1Approval, b1Challenge, b1Engagement, b1Invoice, b1Ledger, b1Mandate, b1Payment, closeBatch, confirmation,
   historyEntry, hotelEngagement, hotelLedger, hotelMandate, inflight, memo, policies, review, templates,
@@ -125,6 +125,27 @@ describe('B1 spend — approval above threshold (W5)', () => {
 })
 
 describe('B1 spend — payees, invoices and mandate', () => {
+  it('rejects a re-signed invoice whose vendor and invoiceRef were already paid (new id, same bill)', () => {
+    const paid = b1Invoice()
+    const reissued = b1Invoice()
+    expect(reissued.id).not.toBe(paid.id)
+    const d = decide(b1({ statements: [reissued], engagement: b1Engagement({ consumed: consumptionKeys(paid) }) }))
+    expect(fails(d)).toEqual(['W6'])
+    expect(d.statementsRejected).toEqual([{ id: reissued.id, type: 'party.invoice/1', code: 'CONSUMED' }])
+  })
+  it('keys an invoice on vendor and invoiceRef, not amount: a paid ref re-billed at another amount is CONSUMED', () => {
+    const paid = b1Invoice(W.vendorA, '800.00')
+    const rebilled = b1Invoice(W.vendorA, '700.00')
+    const d = decide(b1({ proposedTx: b1Payment(W.vendorA.address, '700', { invoice: 'inv:2026-Q4-0042' }), statements: [rebilled], engagement: b1Engagement({ consumed: consumptionKeys(paid) }) }))
+    expect(d.statementsRejected.map((r) => r.code)).toEqual(['CONSUMED'])
+  })
+  it('still pays another invoiceRef from the same vendor, and the same ref from another vendor', () => {
+    const paid = b1Invoice()
+    const consumed = consumptionKeys(paid)
+    expect(fails(decide(b1({ proposedTx: b1Payment(W.vendorA.address, '800', { invoice: 'inv:NEXT' }), statements: [b1Invoice(W.vendorA, '800.00', 'inv:NEXT')], engagement: b1Engagement({ consumed }) })))).toEqual([])
+    const other = b1Invoice(W.vendorB, '800.00')
+    expect(consumptionKeys(other).some((k) => consumed.includes(k))).toBe(false)
+  })
   it('refuses a payee that is not a mandate vendor', () => {
     const d = decide(b1({ proposedTx: b1Payment(W.stranger.address, '800', { invoice: 'inv:2026-Q4-0042' }) }))
     expect(fails(d)).toEqual(['B6', 'W2', 'W6'])

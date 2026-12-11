@@ -107,6 +107,26 @@ describe('co-signer service', () => {
     expect(svc.engagement('eng_b1_fixture')!.consumed).toEqual(expect.arrayContaining([appr.id, invoice.id]))
   })
 
+  it('refuses a re-signed copy of an invoice while the first payment is in flight and after it validates', async () => {
+    const { svc, source } = await setup()
+    const first = b1Invoice()
+    const r1 = await svc.decide({ engagementId: 'eng_b1_fixture', stage: 'spend', tx: pay('800', 21), statements: [first] })
+    expect(r1.decision).toBe('SIGN')
+    // Same vendor, amount and invoiceRef, signed again: a new statement id.
+    const copy = b1Invoice()
+    expect(copy.id).not.toBe(first.id)
+    const r2 = await svc.decide({ engagementId: 'eng_b1_fixture', stage: 'spend', tx: pay('800', 22), statements: [copy] })
+    expect(r2.decision).toBe('REFUSE')
+    expect(r2.failing).toEqual(['W6'])
+    expect(r2.statementsRejected).toEqual([{ id: copy.id, type: 'party.invoice/1', code: 'CONSUMED' }])
+    // The first payment validates; the copy stays refused.
+    source.snap.accounts[W.engB1.address].sequence = 22
+    source.snap.history[W.engB1.address].push({ ...historyEntry('800', '2026-11-18T09:33:05Z'), sequence: 21 })
+    const r3 = await svc.decide({ engagementId: 'eng_b1_fixture', stage: 'spend', tx: pay('800', 22), statements: [b1Invoice()] })
+    expect(r3.decision).toBe('REFUSE')
+    expect(r3.statementsRejected.map((s) => s.code)).toEqual(['CONSUMED'])
+  })
+
   it('writes an append-only, individually verifiable decision log', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cosigner-'))
     const { svc } = await setup(b1Ledger(), dir)

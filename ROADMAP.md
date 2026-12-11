@@ -15,7 +15,6 @@ This file tracks what's next, highest-leverage first.
 
 Demo and agent tooling:
 
-- **Re-issued invoice.** `party.invoice/1` is single-use by statement id (`REGISTRY` in `packages/policy/src/pipeline.ts`). Paying the same signed invoice twice is refused `CONSUMED` while that decision is in flight and after it validates (T23b). A second signature over the same engagement, vendor, amount, and `invoiceRef` is a different id, and rule W6 matches the ref, so the co-signer signs it. Not fixed in T23b.
 - **`review_deal` MCP tool** — expose the pre-booking check (`dealTerms` + `checkNorms`) to any
   agent through `packages/agent-mcp`.
 - **Honest simulated mode everywhere.** The Hotel stay scenario replays real co-signer decisions;
@@ -105,6 +104,8 @@ The same label is in [`docs/SCOPE.md`](docs/SCOPE.md#product-status).
 ## Done (recent)
 
 - **Template authoring guide and validate-template (#54).** A guide for writing one template end to end, plus `npm run validate-template`. The check rejects a bad schema, signer weights other than 3/3/4/2 with quorum 7 unless an override is explicitly declared (`shopping@1`'s quorum-2 owner wallet is that exception), and an attester slot or statement type that isn't in the registry. marketplace-escrow, procurement, job-escrow, asset-transfer, and shopping pass. The guide repeats the trust disclosures and says the check cannot catch collusion between an attester and a party. `hotel@1` and `hotel@2` stay frozen and fail that check.
+
+- **Re-issued invoice.** A `party.invoice/1` is consumed under its statement id and under its vendor and `invoiceRef` (`consumptionKeys` in `packages/policy/src/pipeline.ts`). A second signature over an invoice already paid, or in flight, is a new id but the same key, so it is refused `CONSUMED` and W6 fails. Amount is not part of the key: a paid ref billed again at another amount is refused too. A vendor bills again under a new `invoiceRef`. Deals that paid an invoice before this change recorded only its id, so a re-signed copy of that invoice is not caught.
 
 - **Attester registry (#55).** One versioned registry (`attesters/*.json`) is what `validate-templates` (V18), `validate-template` (A4), the co-signer (register and ingest), `decide`, and the arbiter's check 5 load. The hard-coded slot list from #54 is gone. A missing `types` list uses the slot's types. Delivery slots cannot be a party. Approver and vendor may name the owner, the principal, or `deleteTo`.
 
