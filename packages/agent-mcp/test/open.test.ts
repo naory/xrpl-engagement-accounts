@@ -12,7 +12,7 @@ import {
   resolveOpenEndpoint, retryCommand, runEng, writeOutFile, type EngIo,
 } from '../src/eng-cli.ts'
 import {
-  DEMO_IOU_NOTE, OpenPartialError, buildProcurementMandate, buildProcurementRecord, provisionProcurement,
+  OpenPartialError, demoIouNote, buildProcurementMandate, buildProcurementRecord, provisionProcurement,
   type OpenIo, type Provisioned,
 } from '../src/open-procurement.ts'
 import { configFromEnv, localSignerFromSeed } from '../src/server.ts'
@@ -263,6 +263,13 @@ describe('output', () => {
     expect(agentBlock).not.toContain('VENDOR_SEED=')
     expect(human).toContain(`VENDOR_SEED=${vendorSeed}`)
     expect(human.indexOf('Operator only')).toBeGreaterThan(human.indexOf('Agent env'))
+    // The demo token keeps the RLUSD code; every place that shows it names this run's issuer and says it is not RLUSD.
+    const issuer = opened.issuer!.address
+    expect(human).toContain(demoIouNote(issuer))
+    expect(demoIouNote(issuer)).toContain(issuer)
+    expect(demoIouNote(issuer)).toMatch(/not Ripple's RLUSD/)
+    expect(agentBlock.split('\n')[0]).toMatch(/ASSET_CODE RLUSD from this ASSET_ISSUER is the demo IOU, not Ripple's RLUSD/)
+    expect((JSON.parse(json) as { demoIou: string }).demoIou).toBe(demoIouNote(issuer))
     expect(retryCommand({ template: 'owner-wallet/procurement@1', cosignerDir: '/tmp/my dir', endpoint: null, json: true })).toBe("npm run --silent eng -- open --template procurement@1 --cosigner-dir '/tmp/my dir' --json")
   })
 
@@ -609,7 +616,7 @@ describe('provisionProcurement', () => {
     expect(sent).toContain('Payment')
     expect(sent).toContain('CredentialCreate')
     expect(sent.filter((type) => type === 'CredentialAccept')).toHaveLength(2)
-    expect(logs).toContain(DEMO_IOU_NOTE)
+    expect(logs).toContain(demoIouNote(opened.issuer!.address))
     expect(batch).toContain(cosigner)
     expect(batch).toContain(Buffer.from('eng_unit|template=owner-wallet/procurement@1', 'utf8').toString('hex').toUpperCase())
     expect(opened.open.ok).toBe(true)

@@ -7,7 +7,7 @@ import { CosignerError, CosignerClient } from './client.ts'
 import { resolveCosignerToken } from './cosigner-token.ts'
 import { runInvoice } from './invoice-cmd.ts'
 import {
-  DEMO_IOU_NOTE, OpenPartialError, PROCUREMENT_TEMPLATE, provisionOnEndpoint,
+  OpenPartialError, demoIouNote, PROCUREMENT_TEMPLATE, provisionOnEndpoint,
   type OpenDraft, type Provisioned,
 } from './open-procurement.ts'
 import {
@@ -349,7 +349,7 @@ export function printedOpen(opts: {
   return {
     banner: TESTNET_SEED_BANNER,
     network: 'xrpl:1',
-    demoIou: DEMO_IOU_NOTE,
+    demoIou: demoIouNote(opts.draft.issuer.address),
     ...(opts.partial ? { partial: true, error: opts.partial.error, retryNote: 'full re-open, creates a new account', retryCommand: opts.partial.retryCommand } : {}),
     ...(vendorSeed ? { operator: { note: VENDOR_SEED_NOTE, VENDOR_SEED: vendorSeed } } : {}),
     ...(invoice ? { invoice } : {}),
@@ -384,7 +384,7 @@ export function formatOpen(doc: PrintedOpen, asJson: boolean): string {
     lines.push(`Partial failure. ${doc.error}`, `Retry (full re-open, creates a new account): ${doc.retryCommand}`, '')
   }
   lines.push(
-    'Agent env. Paste these lines into the MCP client. No vendor seed.',
+    "Agent env. Paste these lines into the MCP client. No vendor seed. ASSET_CODE RLUSD from this ASSET_ISSUER is the demo IOU, not Ripple's RLUSD.",
     `ENGAGEMENT_ID=${env.ENGAGEMENT_ID}`,
     `ENGAGEMENT_ACCOUNT=${env.ENGAGEMENT_ACCOUNT}`,
     `AGENT_SEED=${env.AGENT_SEED}`,
