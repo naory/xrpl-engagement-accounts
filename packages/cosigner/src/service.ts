@@ -257,7 +257,8 @@ export class CosignerService {
       // The store returns these lists in insertion order, so the rebuilt Maps iterate as before the restart.
       const attestations = new Map(of(snap.attestations, id).map((a) => [a.statement.id, { statement: a.statement, receipt: a.receipt }]))
       const pinned = resolvePins(e.pins, this.o.policies, this.o.templates)
-      this.noteTrustDrift(e.record); warnAttesterDrift(this.attesterDriftChecked, this.attesterRegistry, id, e.pins.attesterHashes)
+      this.noteTrustDrift(e.record)
+      if (!e.closed) warnAttesterDrift(this.attesterDriftChecked, this.attesterRegistry, id, e.pins.attesterHashes)
       if ('reason' in pinned) {
         this.stale.set(id, { record: e.record, registered: e.registered, attestations, closed: e.closed })
         console.warn(`ENGAGEMENT_STALE: ${id}: ${pinned.reason}; quarantined (reads only)`)
@@ -366,7 +367,8 @@ export class CosignerService {
     const existing = this.engagements.get(record?.engagementId)
     if (existing) {
       if (!isDeepStrictEqual(existing.registered, jsonCopy({ record, mandate }))) throw new Error(`ALREADY_REGISTERED: ${record.engagementId} is registered with a different record`)
-      warnAttesterDrift(this.attesterDriftChecked, this.attesterRegistry, record.engagementId, existing.attesterHashes); return { ok: true, layers: existing.layers.map((l) => `${l.policyId}@${l.version} ${layerHash(l)}`) }
+      warnAttesterDrift(this.attesterDriftChecked, this.attesterRegistry, record.engagementId, existing.attesterHashes)
+      return { ok: true, layers: existing.layers.map((l) => `${l.policyId}@${l.version} ${layerHash(l)}`) }
     }
     const template = this.o.templates.find((t) => t.templateId === record.template)
     if (!template) throw new Error(`unknown template ${record.template}`)
@@ -434,8 +436,11 @@ export class CosignerService {
       record: structuredClone({ consumed: [], ...bound }), registered: jsonCopy({ record: bound, mandate }), mandate, layers: all, template,
       attestations: new Map(), presigned: new Map(), completed: new Map(), lastRefusal: new Map(), closed: false,
     }
-    const pins = pinsOf(all, template, bound, this.attesterRegistry); st.attesterHashes = pins.attesterHashes; await this.store.transaction((tx) => tx.putEngagement({ engagementId: bound.engagementId, registered: st.registered, record: st.record, pins, closed: false }))
-    this.engagements.set(bound.engagementId, st); warnAttesterDrift(this.attesterDriftChecked, this.attesterRegistry, bound.engagementId, pins.attesterHashes)
+    const pins = pinsOf(all, template, bound, this.attesterRegistry)
+    st.attesterHashes = pins.attesterHashes
+    await this.store.transaction((tx) => tx.putEngagement({ engagementId: bound.engagementId, registered: st.registered, record: st.record, pins, closed: false }))
+    this.engagements.set(bound.engagementId, st)
+    warnAttesterDrift(this.attesterDriftChecked, this.attesterRegistry, bound.engagementId, pins.attesterHashes)
     return { ok: true, layers: all.map((l) => `${l.policyId}@${l.version} ${layerHash(l)}`) }
   }
 
@@ -505,7 +510,8 @@ export class CosignerService {
   }
 
   private async ingestLocked(engagementId: string, s: Statement): Promise<Receipt> {
-    const st = this.live(engagementId); warnAttesterDrift(this.attesterDriftChecked, this.attesterRegistry, engagementId, st.attesterHashes)
+    const st = this.live(engagementId)
+    warnAttesterDrift(this.attesterDriftChecked, this.attesterRegistry, engagementId, st.attesterHashes)
     const v = verifyStatement(s)
     if (!v.ok) throw new Error(`BAD_STATEMENT: ${v.reason}`)
     const prior = st.attestations.get(s.id)
@@ -1890,7 +1896,7 @@ function mandateMaximum(claim: unknown, assetCode: string): { value: string } | 
 
 /**
  * Warn when a deal's pinned attester slots no longer match the loaded registry. Once per engagement
- * on this service (register, an identical re-register, restore, and the first ingest). Never throws:
+ * on this service (register, an identical re-register, restore of an open deal, and the first ingest). Never throws:
  * a changed or missing slot does not block, refuse, or quarantine the deal. No pin map logs nothing.
  */
 function warnAttesterDrift(checked: Set<string>, registry: AttesterRegistry, engagementId: string, pinned: Record<string, string> | undefined): void {

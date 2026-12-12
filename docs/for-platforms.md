@@ -10,13 +10,11 @@ There is no mainnet deployment in this repository. `cosigner:local` accepts only
 
 The indexer is planned (`Indexer` (`docs/SCOPE.md:67`)). The arbiter service is planned (`Arbiter` (`docs/SCOPE.md:66`)). The `engagement` x402 scheme is planned (`engagement` (`docs/SCOPE.md:68`)). The facilitator store and the open-stage rules are planned (`Facilitator` (`docs/SCOPE.md:65`)). Sponsored accounts, on-ledger cosign, and Smart Escrows are Research (`Research` (`docs/SCOPE.md:69`)).
 
-`settle.ruling` is not enforced by the co-signer. Its `enforcement` is `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` does not sign an outcome whose enforcement is `none` (`signsStage` (`packages/cosigner/src/service.ts:1139`), `enforcement` (`packages/cosigner/src/service.ts:1142`)).
-
-A stay of 15 nights or more is not refused at registration. `registerLocked` rejects the terms only when `stayTermsFindings` returns a problem (`stayTermsFindings` (`packages/cosigner/src/service.ts:1627-1662`)). The 14-night cap and the Ticket figures are in [Per-deal costs](costs.md) (`stayTermsFindings` (`docs/costs.md:17`)).
+A stay of 15 nights or more is not refused at registration. `registerLocked` rejects the terms only when `stayTermsFindings` returns a problem (`stayTermsFindings` (`packages/cosigner/src/service.ts:1633-1668`)). The 14-night cap and the Ticket figures are in [Per-deal costs](costs.md) (`stayTermsFindings` (`docs/costs.md:17`)).
 
 `signerProviderFromEnv` throws when `COSIGNER_KEY_SOURCE` is `kms`. No KMS or HSM provider is bundled (`COSIGNER_KEY_SOURCE` (`packages/cosigner/src/keys.ts:31`)). `KmsSeedStore` is a comment, not a class (`KmsSeedStore` (`packages/cosigner/src/pool.ts:64`)).
 
-`neutralityFindings` runs from `registerLocked` (`neutralityFindings` (`packages/cosigner/src/service.ts:427`)). `decide` is a separate entry point (`decide` (`packages/cosigner/src/service.ts:494`)). The trust model records that `decide` does not run the check again (`decide` (`docs/trust-model.md:113`)).
+`neutralityFindings` runs from `registerLocked` (`neutralityFindings` (`packages/cosigner/src/service.ts:429`)). `decide` is a separate entry point (`decide` (`packages/cosigner/src/service.ts:499`)). The trust model records that `decide` does not run the check again (`decide` (`docs/trust-model.md:113`)).
 
 This repository does not submit `CredentialDelete` (`CredentialDelete` (`docs/spec/attestations.md:3`)). What that leaves on an open deal is the revocation section below.
 
@@ -42,15 +40,13 @@ The co-signer reads `MemoType` and stores the memo only when that type decodes t
 
 The arbiter in the hotel demo is a key. The script funds an account, and that account signs (`arbiter` (`packages/cosigner/demo/hotel-testnet.ts:112`)). No arbiter-service package is shipped; the component is planned (`Arbiter` (`docs/SCOPE.md:66`)).
 
-`ruling` closes with the arbiter and one party (`ruling` (`packages/cosigner/src/hotel/flow.ts:433`)). It multisigns those two keys (`multisignBlob` (`packages/cosigner/src/hotel/flow.ts:439`)) and submits that blob (`submit` (`packages/cosigner/src/hotel/flow.ts:441`)). `settle.ruling` has `enforcement` `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` skips an outcome whose `enforcement` is `none` (`signsStage` (`packages/cosigner/src/service.ts:1139`), `enforcement` (`packages/cosigner/src/service.ts:1142`)).
+`ruling` closes with the arbiter and one party (`ruling` (`packages/cosigner/src/hotel/flow.ts:433`)). It multisigns those two keys (`multisignBlob` (`packages/cosigner/src/hotel/flow.ts:439`)) and submits that blob (`submit` (`packages/cosigner/src/hotel/flow.ts:441`)). `settle.ruling` has `enforcement` `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` skips an outcome whose `enforcement` is `none` (`signsStage` (`packages/cosigner/src/service.ts:1145`), `enforcement` (`packages/cosigner/src/service.ts:1148`)).
 
 ## Who holds which keys
 
 `owner-wallet/procurement@1` gives the owner weight 2, operated outside the service (`weight` (`templates/procurement@1.json:7`), `operatedBy` (`templates/procurement@1.json:7`)). The agent has weight 1, also external (`weight` (`templates/procurement@1.json:8`), `operatedBy` (`templates/procurement@1.json:8`)). The co-signer has weight 1, operated by the service (`weight` (`templates/procurement@1.json:9`), `operatedBy` (`templates/procurement@1.json:9`)). The quorum is 2 (`quorum` (`templates/procurement@1.json:11`)).
 
 `owner-wallet/shopping@1` uses the same weights and the same operators: owner 2, agent 1, co-signer 1, quorum 2 (`weight` (`templates/shopping@1.json:7`), `weight` (`templates/shopping@1.json:8`), `weight` (`templates/shopping@1.json:9`), `operatedBy` (`templates/shopping@1.json:9`), `quorum` (`templates/shopping@1.json:11`)).
-
-The owner's weight is 2 and the quorum is 2 (`weight` (`templates/procurement@1.json:7`), `quorum` (`templates/procurement@1.json:11`)). The agent's weight is 1 (`weight` (`templates/procurement@1.json:8`)). The agent weight and the co-signer weight are 1 and 1 (`weight` (`templates/procurement@1.json:9`)). The service operates the co-signer slot (`operatedBy` (`templates/procurement@1.json:9`), `operatedBy` (`templates/shopping@1.json:9`)). The owner slot and the agent slot are external (`operatedBy` (`templates/procurement@1.json:7`), `operatedBy` (`templates/procurement@1.json:8`), `operatedBy` (`templates/shopping@1.json:7`), `operatedBy` (`templates/shopping@1.json:8`)).
 
 `settlement-vault/hotel@2` gives the principal weight 3, external (`weight` (`templates/hotel@2.json:7`), `operatedBy` (`templates/hotel@2.json:7`)). The counterparty has weight 3, external (`weight` (`templates/hotel@2.json:8`), `operatedBy` (`templates/hotel@2.json:8`)). The arbiter has weight 4, external (`weight` (`templates/hotel@2.json:9`), `operatedBy` (`templates/hotel@2.json:9`)). The co-signer has weight 2, operated by the service (`weight` (`templates/hotel@2.json:10`), `operatedBy` (`templates/hotel@2.json:10`)). The quorum is 7 (`quorum` (`templates/hotel@2.json:12`)).
 
@@ -60,7 +56,7 @@ The hotel demo generates the co-signer wallet on its own, and the comment says t
 
 Removing or expiring the credential does not take an arbiter off a SignerList that is already installed. The arbiter's weight stays, and `settle.ruling` is still not co-signed (`SignerList` (`docs/trust-model.md:121`)).
 
-`buildOpenBatch` installs that list once, in the open Batch (`SignerListSet` (`packages/ledger/src/xrpl-io.ts:60`)). The draft notes that this code does not submit `CredentialDelete` (`CredentialDelete` (`docs/spec/attestations.md:3`)).
+`buildOpenBatch` installs that list once, in the open Batch (`SignerListSet` (`packages/ledger/src/xrpl-io.ts:60`)).
 
 ## Authoring a template
 
