@@ -251,6 +251,8 @@ Why **not** a Single Asset Vault for custody: it pools funds pro-rata with no pe
 | Issuer actions | RLUSD issuer freeze/clawback applies to engagement balances too. Document it and don't promise otherwise. |
 | Reserve economics | Reserves are locked only for a deal's lifetime and recovered at close. Per deal, about 0.2 XRP (the `AccountDelete` fee) plus tx fees is burned, covered by the service fee. The pre-created buffer is sized to deal throughput. |
 
+Each row has negative tests that attack its mitigation: [security test matrix](docs/security-matrix.md). A new row here fails CI until it has tests there.
+
 ## 11. Architecture
 
 ```
@@ -286,7 +288,7 @@ Stack: TypeScript (Node ≥ 22.13, `tsx`, `vitest` 5), `xrpl.js` 5.3, `ripple-ke
 
 ```bash
 npm install
-npm test                    # <!-- count:tests -->945<!-- /count --> tests in the default suite: packages/*/test (core, policy, co-signer, agent-mcp, provisioning, web), including conformance vectors (Node ≥ 22.13). Not counted here: test:x402, test:mpp, and the sweep.
+npm test                    # <!-- count:tests -->980<!-- /count --> tests in the default suite: packages/*/test (core, policy, co-signer, agent-mcp, provisioning, web), including conformance vectors (Node ≥ 22.13). Not counted here: test:x402, test:mpp, and the sweep.
 npm run test:sweep          # <!-- count:tests-sweep -->15<!-- /count --> hotel R20/R21 sweep tests; nightly, not part of npm test
 npm run typecheck
 npm run validate-templates  # V1–V18 for templates/*.json (minimal winning sets, tickets, reserve, disclosures, live signing, delivery proof)
