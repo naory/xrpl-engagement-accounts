@@ -122,7 +122,7 @@ It does not take an arbiter off a SignerList that is already installed. Arbiter 
 
 ## Arbiter neutrality: limits
 
-Arbiter neutrality is checked at registration, and the credential part is re-checked at ingest and decision (forward-only, see above). `registerLocked` runs `neutralityFindings` and throws `NOT_NEUTRAL` before it stores the engagement (`registerLocked` (`packages/cosigner/src/service.ts:375`), `neutralityFindings` (`packages/cosigner/src/service.ts:1697`), `NOT_NEUTRAL` (`packages/cosigner/src/service.ts:440`)). `decide` does not run `neutralityFindings` (`decide` (`packages/cosigner/src/service.ts:509`)).
+Arbiter neutrality is checked at registration, and the credential part is re-checked at ingest and decision (forward-only, see above). `registerLocked` runs `neutralityFindings` and throws `NOT_NEUTRAL` before it stores the engagement (`registerLocked` (`packages/cosigner/src/service.ts:375`), `neutralityFindings` (`packages/cosigner/src/service.ts:1697`), `NOT_NEUTRAL` (`packages/cosigner/src/service.ts:440`)). `ingest` and `decide` re-run its credential part through `revokedFindings` (`packages/cosigner/src/service.ts:333`).
 
 An arbiter revoked later stays on the signer list. `buildOpenBatch` installs that list once (`SignerListSet` (`packages/ledger/src/xrpl-io.ts:60`)). Nothing after open removes the arbiter entry, and this repository does not submit `CredentialDelete`. Arbiter plus one party can still sign: on `hotel@2`, the arbiter's weight is 4 and each party's weight is 3, and 4 + 3 meets quorum 7 (`weight` (`templates/hotel@2.json:9`), `weight` (`templates/hotel@2.json:7`), `quorum` (`templates/hotel@2.json:12`)), and `settle.ruling` is not co-signed (`signsStage` (`packages/cosigner/src/service.ts:1169`)).
 
