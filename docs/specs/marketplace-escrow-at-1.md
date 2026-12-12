@@ -138,7 +138,7 @@ The open Batch is Payment (buyer, via BatchSigners), then `SignerListSet` (3/3/4
 
 **Why the defaults are advisory.**
 - Arbiter + party already reaches 7, so V12 rejects declaring `ledger` (`packages/core/src/template.ts:321-330`).
-- `signsStage` gives advisory stages a signed decision record and no ledger signature (`packages/cosigner/src/service.ts:1030-1038`, `:996`).
+- `signsStage` gives advisory stages a signed decision record and no ledger signature (`packages/cosigner/src/service.ts:1042-1050`, `:996`).
 - This is the same pattern as hotel's advisory `ruling.default` (`policies/hotel@2.0.0.json:435-436`; `packages/cosigner/src/hotel/flow.ts:430-442`).
 
 ### 3.2 Flow: notice → on-demand proposal → ordered signing → relay
@@ -170,7 +170,7 @@ ledger: Batch tesSUCCESS → payouts, trust line removed, AccountDelete → noti
 
 **Repeats and log growth.**
 - The notice is re-sent every `params.timeoutRepeat` (proposed 24 h, like `rulingOverdueRepeat`), with bounded webhook retry on the `noteAlertDelivery` pattern (`service.ts:1159-1182`), until the account is deleted.
-- A re-send with an identical fingerprint (`outcome + facts`) isn't written to the decision log again. That's the same approach as `logTickRefusal` (`packages/cosigner/src/service.ts:974-984`).
+- A re-send with an identical fingerprint (`outcome + facts`) isn't written to the decision log again. That's the same approach as `logTickRefusal` (`packages/cosigner/src/service.ts:986-996`).
 - **`decide()` runs only on proposal pull**, so a deal waiting on an offline party doesn't add a decision record every round. This fixes [DL]'s log-growth item.
 
 ### 3.3 Proposal: exact bytes and validity
@@ -241,7 +241,7 @@ The arbiter is automated and always on (D6). It **must not** trust the notice or
 
    A Credential alone, a balance alone, a Credential created after `inspectBy`, or an expired Credential does **not** block release. That closes two DoS vectors: the buyer self-issuing `ENG/DISPUTE` after `inspectBy` with no bond, and anyone sending ≥ 0.5 RLUSD to the account.
 5. **Shipment:**
-   - The template declares the proof (`deliveryProof` at `templates/marketplace-escrow@1.json:144`): attester slot `shipping`, statement `shipping.shipped/1`, Credential `ENG/ATTESTER/SHIPPING`. Check 5 reads that block. It is not hardcoded to shipping. Registration refuses a `deliveryProof.statementType` that a party may sign, anything other than `selfAttest: "never"` in the statement registry (`selfAttest` (`packages/cosigner/src/service.ts:1781`)), so a party cannot post the proof first and block the real one as `ALREADY_SHIPPED`.
+   - The template declares the proof (`deliveryProof` at `templates/marketplace-escrow@1.json:144`): attester slot `shipping`, statement `shipping.shipped/1`, Credential `ENG/ATTESTER/SHIPPING`. Check 5 reads that block. It is not hardcoded to shipping. Registration refuses a `deliveryProof.statementType` that a party may sign, anything other than `selfAttest: "never"` in the statement registry (`selfAttest` (`packages/cosigner/src/service.ts:1805`)), so a party cannot post the proof first and block the real one as `ALREADY_SHIPPED`.
    - Every statement of that type must verify against an account named in `record.attesters.shipping.accounts` (`verifyStatement`; the signer is that account's key). A receipted proof is held to the key that signed it at receipt, so a carrier that later rotates its RegularKey or disables its master key does not block the timeout (`proofKeyAuthorized` (`packages/cosigner/src/timeout-arbiter.ts:83`)). The deny list is forward-only: it does not reach a proof receipted before the account was listed. That rules out a forged shipment. A statement of another type is not this check.
    - **Residual [inference]:** a compromised co-signer could *withhold* a genuine shipment to force a refund. Mitigation: the seller, or the carrier, can hand the arbiter the carrier statement and its `cosigner.receipt/1` directly. A receipted shipment shown to the arbiter overrides the notice.
 6. **Payees:** exactly the record's parties and fee account (B6 `allowedDestinations`; ML6/MR4 amounts).

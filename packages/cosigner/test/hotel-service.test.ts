@@ -950,6 +950,48 @@ describe('co-signer: dispute ingest rules (one dispute per deal; kind fixed by w
       expect(signersOf(r.blob!)).toHaveLength(3)
     })
 
+    describe('arbiter credential revoked after register (forward-only)', () => {
+      const revoke = (snap: { credentials: Array<{ subject: string }> }) => { snap.credentials = snap.credentials.filter((c) => c.subject !== W.arbiter.address) }
+
+      it('a ruling posted after the credential is gone is REVOKED and not stored; the chargeback then SIGNs as for a silent arbiter', async () => {
+        const { svc, source } = await disputed()
+        source.snap.closeTime = '2026-11-20T10:00:00Z'
+        revoke(source.snap)
+        await expect(svc.ingest(ENG, arbiterRuling('2026-11-20T09:59:00Z'))).rejects.toThrow(/^REVOKED: ARBITER_NOT_ACCREDITED/)
+        expect(svc.statements(ENG).some((s) => s.type === 'party.ruling/1')).toBe(false)
+        source.snap.closeTime = '2026-11-21T10:00:01Z'
+        const [r] = await svc.tick(ENG)
+        expect(r).toMatchObject({ outcome: 'default.chargebackClaim', decision: 'SIGN', failing: [] })
+      })
+
+      it('an expired credential counts as revoked', async () => {
+        const { svc, source } = await disputed()
+        source.snap.closeTime = '2026-11-20T10:00:00Z'
+        for (const c of source.snap.credentials) if (c.subject === W.arbiter.address) c.expiration = '2026-11-19T00:00:00Z'
+        await expect(svc.ingest(ENG, arbiterRuling('2026-11-20T09:59:00Z'))).rejects.toThrow(/^REVOKED: ARBITER_NOT_ACCREDITED/)
+      })
+
+      it('a ruling receipted before the revocation still counts and keeps blocking the chargeback', async () => {
+        const { svc, source } = await disputed()
+        source.snap.closeTime = '2026-11-20T10:00:00Z'
+        await svc.ingest(ENG, arbiterRuling('2026-11-20T09:59:00Z'))
+        revoke(source.snap)
+        source.snap.closeTime = '2026-12-30T00:00:00Z'
+        const [r] = await svc.tick(ENG)
+        expect(r).toMatchObject({ outcome: 'default.chargebackClaim', decision: 'REFUSE' })
+        expect(r.failing).toContain('G2')
+      })
+
+      it('decide rejects an unreceipted ruling passed in the request as REVOKED', async () => {
+        const { svc, source } = await disputed()
+        source.snap.closeTime = '2026-11-21T10:00:01Z'
+        revoke(source.snap)
+        const passed = arbiterRuling('2026-11-21T09:00:00Z')
+        const d = await svc.decide({ engagementId: ENG, stage: 'default.chargebackClaim', txBlob: undefined, statements: [passed] })
+        expect(d.statementsRejected).toContainEqual({ id: passed.id, type: 'party.ruling/1', code: 'REVOKED' })
+      })
+    })
+
     it('a ruling received exactly at the deadline is receipted and blocks the chargeback for good', async () => {
       const { svc, source } = await disputed()
       source.snap.closeTime = '2026-11-21T10:00:00Z'

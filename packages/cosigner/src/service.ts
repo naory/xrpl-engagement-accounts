@@ -326,6 +326,16 @@ export class CosignerService {
     return ledger.accounts[st.record.account]?.exists === true
   }
 
+  /**
+   * Neutrality findings, on this ledger, for `account` when it holds a service-accredited role (the arbiter).
+   * Empty for any other account, and for a neutral one. Register runs the same check; this is its re-check.
+   */
+  private revokedFindings(st: EngagementState, account: string, ledger: LedgerSnapshot, assets: Record<string, AssetDef>): string[] {
+    const roles = Object.entries(st.template.roles).filter(([r, def]) => def.accreditation === 'service' && st.record.parties[r] === account).map(([r]) => r)
+    if (!roles.length) return []
+    return neutralityFindings(st.record, st.mandate, roles, st.layers, new LedgerFacts(ledger, new Assets(assets)))
+  }
+
   /** Mark an engagement closed (its account is gone): persisted, then dropped from openEngagementIds(); reads still answer. */
   async markClosed(engagementId: string): Promise<void> {
     return this.serialized(engagementId, async () => {
@@ -531,6 +541,8 @@ export class CosignerService {
     const assets = this.assetsOf(st.layers, st.record)
     const ledger = await this.o.source.snapshot({ account: st.record.account, assets, accounts: [attester], credentialSubjects: [attester], historySecs: 0 })
     const received = Date.parse(ledger.closeTime)
+    const revoked = this.revokedFindings(st, attester, ledger, assets)
+    if (revoked.length) throw new Error(`REVOKED: ${revoked.join(', ')}`)
 
     const windows = st.template.attestationWindows ?? {}
     const phase = (s.claim as { phase?: unknown }).phase
@@ -1087,6 +1099,18 @@ export class CosignerService {
       account: st.record.account, assets, accounts: attesters, credentialSubjects: [...payees, ...attesters], payees,
       historySecs: this.o.historySecs ?? 90 * DAY,
     })
+
+    // Forward-only revocation: a service-accredited party (the arbiter) that no longer passes the neutrality
+    // check on this ledger has its unreceipted statements dropped. Statements receipted before then stand.
+    const revokedAccounts = new Set([...new Set(attesters)].filter((a) => this.revokedFindings(st, a, ledger, assets).length > 0))
+    if (revokedAccounts.size) {
+      for (let i = statements.length - 1; i >= 0; i--) {
+        const s = statements[i]
+        if (!revokedAccounts.has(s?.attester?.account) || st.attestations.has(s.id)) continue
+        notReceipted.push({ id: s.id, type: s.type, code: 'REVOKED' })
+        statements.splice(i, 1)
+      }
+    }
 
     // Resolve in-flight decisions against this ledger, then reserve single-use statements.
     this.resolveInflight(draft, ledger)
