@@ -54,7 +54,7 @@ describe('vendor invoice', () => {
   })
 
   it('matches the shipped procurement approval threshold', () => {
-    const policy = JSON.parse(fs.readFileSync(new URL('policies/procurement@1.3.0.json', root), 'utf8')) as { params: { approvalThreshold: string } }
+    const policy = JSON.parse(fs.readFileSync(new URL('policies/procurement@1.4.0.json', root), 'utf8')) as { params: { approvalThreshold: string } }
     expect(policy.params.approvalThreshold).toBe(PROCUREMENT_APPROVAL_THRESHOLD)
   })
 

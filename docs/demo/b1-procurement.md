@@ -53,7 +53,7 @@ blueprints:
   spend.payments  pay.vendor ×1–4                               closes: false
   close.sweep     pay.owner, trustline.remove, account.delete   closes: true
 reserveObjects: trustlines 1, signerList 1
-policyRef: pol_procurement@1.3.0
+policyRef: pol_procurement@1.4.0
 ```
 
 Two ways funds can move, and only two: **agent + co-signer** reach quorum for an in-policy spend
@@ -116,7 +116,7 @@ Non-overridable. They protect the account regardless of template.
 | **B10** | WRONG_ISSUER | Every amount uses the policy's declared issuer. |
 | **B11** | WOULD_FAIL | Pre-signed outcomes complete only when ledger state makes them succeed exactly. |
 
-### 5.2 Procurement — [`policies/procurement@1.3.0.json`](../../policies/procurement@1.3.0.json) (spend stage, W0–W7)
+### 5.2 Procurement — [`policies/procurement@1.4.0.json`](../../policies/procurement@1.4.0.json) (spend stage, W0–W7)
 
 | Rule | Reason | What it checks |
 |---|---|---|
@@ -126,7 +126,7 @@ Non-overridable. They protect the account regardless of template.
 | **W3** | DAILY_CAP | Validated outflow over the last 24 h + in-flight + this spend ≤ `mandate.dailyCap`. |
 | **W4** | BUDGET_EXHAUSTED | The same over 90 days ≤ `mandate.budget`. |
 | **W5** | APPROVAL_REQUIRED | If this spend is over the threshold, it is a single payment with a single-use `approval.payment/1` bound to its intent hash. |
-| **W6** | NO_MATCHING_INVOICE | Each payment matches a vendor-signed invoice: payee, amount, and the `eng/invoice` memo equal the invoice reference. |
+| **W6** | NO_MATCHING_INVOICE | Each payment matches a vendor-signed invoice: payee, amount, and the `eng/invoice` memo equal the invoice reference. One payment per vendor per transaction, so a Batch can't pay one invoice twice. |
 | **W7** | X402_CHALLENGE_MISMATCH | *When* the agent declares a `payment.challenge/1` (x402 or MPP): the single payout's destination and amount match it, and the payment is bound to its invoice. See [x402-purchase.md](x402-purchase.md). |
 
 ### 5.3 Evaluation model

@@ -69,7 +69,7 @@ async function main() {
   // ── Cast, demo IOU (not RLUSD), and the open Batch ──
   const read = <T>(f: string) => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')) as T
   const baseline = read<PolicyDoc>('policies/baseline@1.1.0.json')
-  const policy = read<PolicyDoc>('policies/procurement@1.3.0.json')
+  const policy = read<PolicyDoc>('policies/procurement@1.4.0.json')
   policy.version = '1.3.0+demo'
   const recordOpen = (open: { ok: boolean; final: string; hash: string; inner: string; regularKey: string; quorum: unknown; balance: string }) => {
     record('D1', 'open Batch: owner funding + SignerListSet (owner 2, agent 1, co-signer 1; quorum 2) + clear RegularKey',

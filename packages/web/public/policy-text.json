@@ -2,7 +2,7 @@
   "generatedBy": "npm run web:policy-text (packages/web/src/policy-text.ts)",
   "policies": [
     "pol_baseline@1.1.0",
-    "pol_procurement@1.3.0"
+    "pol_procurement@1.4.0"
   ],
   "rules": {
     "B1": {
@@ -75,7 +75,7 @@
     },
     "W6": {
       "title": "Matches a vendor invoice",
-      "message": "Each payment must match an invoice the vendor signed: same amount, same invoice number."
+      "message": "Each payment must match an invoice the vendor signed: same amount, same invoice number, and one payment per vendor, so one invoice can’t be paid twice in the same transaction."
     },
     "W7": {
       "title": "Matches the merchant’s payment request",

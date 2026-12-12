@@ -6,7 +6,7 @@ import xrpl from 'xrpl'
 import type { Statement, StatementBody, Template } from '@eng/core'
 import { Assets, TxFacts, type DecideInput } from '@eng/policy'
 import {
-  LEDGER_INDEX, W, b1Approval, b1Challenge, b1Engagement, b1Invoice, b1Ledger, b1Mandate, b1Payment, closeBatch, confirmation,
+  LEDGER_INDEX, W, b1Approval, b1Challenge, b1Engagement, b1Invoice, b1Ledger, b1Mandate, b1Payment, b1SpendBatch, closeBatch, confirmation,
   checkin, claim, concession, dispute, guestCheckin, hotel2Close, hotel2Confirmation, hotel2Engagement, hotel2Input, hotel2Ledger, ruling,
   historyEntry, hotelEngagement, hotelLedger, hotelMandate, inflight, memo, policies, review, statement, templates,
   r2Category, r2Challenge, r2Engagement, r2Ledger, r2Mandate, r2Payment,
@@ -334,6 +334,9 @@ export function policyCases(): PolicyCase[] {
     { name: 'hotel2.ruling.default.ok', description: 'Unanswered 58.00 claim paid exactly after the window', input: h2RulingDefault('58.00'), expectFailing: [] },
     { name: 'hotel2.ruling.default.claim-over-deposit', description: 'Claim above the deposit', input: h2RulingDefault('160.00'), expectFailing: ['D4', 'D5'] },
     { name: 'hotel2.ruling.default.claim-mismatch', description: 'Payouts do not match the claim', input: h2RulingDefault('50.00'), expectFailing: ['D5'] },
+    // Appended last: their fixture nonces must not shift the statement ids of the cases above.
+    { name: 'b1.spend.batch-invoice-twice', description: 'Batch pays one vendor twice against a single invoice for one payment', input: b1({ proposedTx: b1SpendBatch([{ to: W.vendorA.address, value: '400' }, { to: W.vendorA.address, value: '400' }]), statements: [b1Invoice(W.vendorA, '400.00')] }), expectFailing: ['W6'] },
+    { name: 'b1.spend.batch-two-vendors', description: 'Batch pays two vendors, each against its own invoice', input: b1({ proposedTx: b1SpendBatch([{ to: W.vendorA.address, value: '400' }, { to: W.vendorB.address, value: '300' }]), statements: [b1Invoice(W.vendorA, '400.00'), b1Invoice(W.vendorB, '300.00')] }), expectFailing: [] },
   ]
 }
 

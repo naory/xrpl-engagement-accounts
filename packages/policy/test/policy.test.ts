@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { signStatement, verifyStatement } from '@eng/core'
 import { createEnvironment, Assets, REGISTRY, consumptionKeys, REGISTRY_VERSION, TxFacts, decide, decisionStatementBody, lintPolicy, type DecideInput, type Decision, type PolicyDoc } from '@eng/policy'
 import {
-  LEDGER_INDEX, NOW, W, b1Approval, b1Challenge, b1Engagement, b1Invoice, b1Ledger, b1Mandate, b1Payment, closeBatch, confirmation,
+  LEDGER_INDEX, NOW, W, b1Approval, b1Challenge, b1Engagement, b1Invoice, b1Ledger, b1Mandate, b1Payment, b1SpendBatch, closeBatch, confirmation,
   historyEntry, hotelEngagement, hotelLedger, hotelMandate, inflight, memo, policies, review, templates,
 } from './fixtures.ts'
 
@@ -145,6 +145,20 @@ describe('B1 spend — payees, invoices and mandate', () => {
     expect(fails(decide(b1({ proposedTx: b1Payment(W.vendorA.address, '800', { invoice: 'inv:NEXT' }), statements: [b1Invoice(W.vendorA, '800.00', 'inv:NEXT')], engagement: b1Engagement({ consumed }) })))).toEqual([])
     const other = b1Invoice(W.vendorB, '800.00')
     expect(consumptionKeys(other).some((k) => consumed.includes(k))).toBe(false)
+  })
+  it('refuses a Batch that pays one invoice more than once (one payout per vendor)', () => {
+    // Totals stay under the approval threshold, so W6 is the only rule that fails.
+    for (const n of [2, 4]) {
+      const tx = b1SpendBatch(Array.from({ length: n }, () => ({ to: W.vendorA.address, value: '200' })))
+      expect(fails(decide(b1({ proposedTx: tx, statements: [b1Invoice(W.vendorA, '200.00')] })))).toEqual(['W6'])
+    }
+    // Two invoices with the same ref do not license two payouts to one vendor either.
+    const twice = b1SpendBatch([{ to: W.vendorA.address, value: '400' }, { to: W.vendorA.address, value: '400' }])
+    expect(fails(decide(b1({ proposedTx: twice, statements: [b1Invoice(W.vendorA, '400.00'), b1Invoice(W.vendorA, '400.00')] })))).toEqual(['W6'])
+  })
+  it('signs a Batch paying two vendors, each against its own invoice', () => {
+    const tx = b1SpendBatch([{ to: W.vendorA.address, value: '400' }, { to: W.vendorB.address, value: '300' }])
+    expect(fails(decide(b1({ proposedTx: tx, statements: [b1Invoice(W.vendorA, '400.00'), b1Invoice(W.vendorB, '300.00')] })))).toEqual([])
   })
   it('refuses a payee that is not a mandate vendor', () => {
     const d = decide(b1({ proposedTx: b1Payment(W.stranger.address, '800', { invoice: 'inv:2026-Q4-0042' }) }))

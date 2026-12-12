@@ -67,7 +67,7 @@ export const templates = {
 }
 export const policies = {
   baseline: readJson<PolicyDoc>('policies/baseline@1.1.0.json'),
-  procurement: readJson<PolicyDoc>('policies/procurement@1.3.0.json'),
+  procurement: readJson<PolicyDoc>('policies/procurement@1.4.0.json'),
   hotel: readJson<PolicyDoc>('policies/hotel@1.1.0.json'),
   hotel2: readJson<PolicyDoc>('policies/hotel@2.0.0.json'),
   shopping: readJson<PolicyDoc>('policies/shopping@1.0.0.json'),
@@ -138,6 +138,15 @@ export function b1Payment(to: string, value: string, opts: { invoice?: string; f
   }
   if (opts.lls !== null) tx.LastLedgerSequence = opts.lls ?? LEDGER_INDEX + 20
   return tx
+}
+
+/** A spend Batch of vendor payments sharing one `eng/invoice` memo (the `spend.payments` blueprint allows up to 4). */
+export function b1SpendBatch(payouts: Array<{ to: string; value: string }>, invoice = 'inv:2026-Q4-0042'): Record<string, unknown> {
+  return {
+    TransactionType: 'Batch', Account: W.engB1.address, Flags: 0x00010000, Fee: '60', Sequence: 21, LastLedgerSequence: LEDGER_INDEX + 20, SigningPubKey: '',
+    RawTransactions: payouts.map((p, i) => ({ RawTransaction: { TransactionType: 'Payment', Account: W.engB1.address, Destination: p.to, Amount: iou(p.value), Fee: '0', SigningPubKey: '', Sequence: 22 + i, Flags: 0x40000000 } })),
+    Memos: [memo('eng/basis', 'spend'), memo('eng/invoice', invoice)],
+  }
 }
 
 // Compatibility shim. party.invoice/1 is built by signVendorInvoice in @eng/core.

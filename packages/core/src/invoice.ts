@@ -12,7 +12,7 @@ export const DEMO_RLUSD: AssetDef = {
 }
 
 /**
- * `policies/procurement@1.3.0.json` params.approvalThreshold.
+ * `policies/procurement@1.4.0.json` params.approvalThreshold.
  * A payment at or above this needs approval.payment/1. The first demo invoice stays under it.
  */
 export const PROCUREMENT_APPROVAL_THRESHOLD = '1000.00'
