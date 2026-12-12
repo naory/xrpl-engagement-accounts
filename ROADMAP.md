@@ -10,8 +10,9 @@ This file tracks what's next, highest-leverage first.
 
 1. **Scenario-1 validation.** 5–10 conversations with XRPL institutions / agent-platform builders
    on the bounded-agent-wallet, and one marketplace on bonds.
-2. **Security test matrix.** Turn the README threat-model rows into explicit negative
-   vectors/tests (building on D8/D10-style cases), ahead of an external review.
+2. **External security review.** The README threat rows now have negative tests
+   ([security test matrix](docs/security-matrix.md)); its "Not tested" column is the starting
+   list for a reviewer.
 
 Demo and agent tooling:
 
@@ -105,6 +106,7 @@ The same label is in [`docs/SCOPE.md`](docs/SCOPE.md#product-status).
 
 - **Template authoring guide and validate-template (#54).** A guide for writing one template end to end, plus `npm run validate-template`. The check rejects a bad schema, signer weights other than 3/3/4/2 with quorum 7 unless an override is explicitly declared (`shopping@1`'s quorum-2 owner wallet is that exception), and an attester slot or statement type that isn't in the registry. marketplace-escrow, procurement, job-escrow, asset-transfer, and shopping pass. The guide repeats the trust disclosures and says the check cannot catch collusion between an attester and a party. `hotel@1` and `hotel@2` stay frozen and fail that check.
 
+- **Security test matrix.** Every row of the README threat table has a `describe` block of negative tests in `packages/cosigner/test/security-matrix.test.ts`, mapped in [docs/security-matrix.md](docs/security-matrix.md). A README row without tests fails CI. The re-signed invoice (#59) and one-invoice Batch (#60) fixes are covered in its agent-key block.
 - **One invoice, one payment per Batch (procurement 1.4.0).** W6 matched each payout to some invoice, so a spend Batch could pay one vendor up to four times against one invoice. `pol_procurement@1.4.0` also requires one payout per vendor in a transaction (`tx.payouts.destinations().size() == tx.payouts.count()`). The 1.3.0 file is removed, so a deal registered on it is quarantined `ENGAGEMENT_STALE` at the next co-signer restart.
 - **Re-issued invoice.** A `party.invoice/1` is consumed under its statement id and under its vendor and `invoiceRef` (`consumptionKeys` in `packages/policy/src/pipeline.ts`). A second signature over an invoice already paid, or in flight, is a new id but the same key, so it is refused `CONSUMED` and W6 fails. Amount is not part of the key: a paid ref billed again at another amount is refused too. A vendor bills again under a new `invoiceRef`. Deals that paid an invoice before this change recorded only its id, so a re-signed copy of that invoice is not caught.
 
