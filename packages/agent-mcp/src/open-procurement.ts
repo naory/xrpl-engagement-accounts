@@ -14,7 +14,13 @@ type Json = Record<string, unknown>
 type Wallet = InstanceType<typeof xrpl.Wallet>
 type Client = InstanceType<typeof xrpl.Client>
 
-export const DEMO_IOU_NOTE = 'Demo IOU minted for this Testnet engagement. Not RLUSD.'
+/**
+ * What the demo token is, naming its issuer. The token keeps the RLUSD currency code because the
+ * shipped procurement policy fixes that code and lets only the issuer vary (`$slot:rlusd.issuer`).
+ */
+export function demoIouNote(issuer: string): string {
+  return `Demo IOU: the currency code is RLUSD, but the issuer is ${issuer}, a wallet this command created. It is not Ripple's RLUSD and has no value.`
+}
 export const PROCUREMENT_TEMPLATE = 'owner-wallet/procurement@1' as const
 const OPEN_AMOUNT = '5000'
 const FAUCET_ATTEMPTS = 5
@@ -243,7 +249,7 @@ export async function provisionProcurement(opts: ProvisionOptions): Promise<Prov
       must(await opts.io.send(w, { TransactionType: 'TrustSet', Account: w.address, LimitAmount: iou(currency, issuer.address, '10000000') }), 'trust line')
     }
     must(await opts.io.send(issuer, { TransactionType: 'Payment', Account: issuer.address, Destination: treasury.address, Amount: iou(currency, issuer.address, '20000') }), 'issue to treasury')
-    log(DEMO_IOU_NOTE)
+    log(demoIouNote(issuer.address))
     for (const v of [vendorA, vendorB]) {
       must(await opts.io.send(kyb, { TransactionType: 'CredentialCreate', Account: kyb.address, Subject: v.address, CredentialType: hex('KYB_VERIFIED') }), 'KYB CredentialCreate')
       must(await opts.io.send(v, { TransactionType: 'CredentialAccept', Account: v.address, Issuer: kyb.address, CredentialType: hex('KYB_VERIFIED') }), 'KYB CredentialAccept')

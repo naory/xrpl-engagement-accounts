@@ -171,7 +171,7 @@ This is the path where your MCP client is the agent. The demo vendor is its own 
 npm run eng -- open --template procurement@1
 ```
 
-Stdout has three parts:
+Stdout starts with the TESTNET ONLY banner and a line about the demo token: its currency code is `RLUSD`, but its issuer is a wallet this command creates, so it is not Ripple's RLUSD and has no value. The agent env carries that issuer as `ASSET_ISSUER`. Then come three parts:
 
 1. **Agent env.** The `ENGAGEMENT_*`, `AGENT_SEED`, `ASSET_*`, `COSIGNER_*`, `XRPL_URL`, `AGENT_ALLOW_SUBMIT`, and `VENDOR_ADDRESS` lines. `VENDOR_ADDRESS` is the payee. Paste those into the client. Do not paste `VENDOR_SEED`.
 2. **Invoice.** One `party.invoice/1` JSON document for `pay_vendor`. It is bound to this engagement id and `VENDOR_ADDRESS`, for `800.00` (under the `1000.00` approval threshold), with `validUntil` 24 hours out and `invoiceRef` `inv:open-001`. An invoice is not a secret.
