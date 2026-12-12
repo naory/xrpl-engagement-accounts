@@ -54,7 +54,7 @@ The floors are policy params: `minShipWindow` 86400s and `minInspectGap` 604800s
 - One certificate. A second is `ALREADY_SHIPPED`.
 - `claim.result == "pass"` is a pass. Anything else, including `"fail"`, is a fail (`passValue` (`templates/job-escrow@1.json:109`), `onFail` (`templates/job-escrow@1.json:110`)).
 - A fail blocks `default.release` (`VERIFICATION_FAILED` (`policies/job-escrow@1.0.0.json:126`), and the arbiter's check 5, `VERIFICATION_FAILED` (`packages/cosigner/src/timeout-arbiter.ts:161`)).
-- A fail also blocks `default.refund`. The case opens at the certificate's `issuedAt` (`verificationFailedAt` (`packages/cosigner/src/service.ts:1445`)). `proposeTimeout` returns `AWAITING_RULING`, not `NOT_DUE`. The arbiter can rule. The overdue page fires. The fail does not refund by itself. A party asking the arbiter for a timeout must show every receipted certificate. Leaving one out is refused at check 5 with `DELIVERY_PROOF_WITHHELD` (`DELIVERY_PROOF_WITHHELD` (`packages/cosigner/src/timeout-arbiter.ts:134`)). That holds when the arbiter reads the receipts from the co-signer, as `verifyTimeout` does (`verifyTimeout` (`packages/cosigner/src/service.ts:1368`)). A compromised co-signer withholding a receipt is the residual already documented for marketplace escrow.
+- A fail also blocks `default.refund`. The case opens at the certificate's `issuedAt` (`verificationFailedAt` (`packages/cosigner/src/service.ts:1451`)). `proposeTimeout` returns `AWAITING_RULING`, not `NOT_DUE`. The arbiter can rule. The overdue page fires. The fail does not refund by itself. A party asking the arbiter for a timeout must show every receipted certificate. Leaving one out is refused at check 5 with `DELIVERY_PROOF_WITHHELD` (`DELIVERY_PROOF_WITHHELD` (`packages/cosigner/src/timeout-arbiter.ts:134`)). That holds when the arbiter reads the receipts from the co-signer, as `verifyTimeout` does (`verifyTimeout` (`packages/cosigner/src/service.ts:1374`)). A compromised co-signer withholding a receipt is the residual already documented for marketplace escrow.
 - A pass with no bonded dispute releases after `inspectBy`.
 
 ## What this does not enforce
@@ -72,5 +72,5 @@ A verifier who colludes with the provider and posts `pass` gets the provider pai
 1. Verifier passes and the client confirms: the provider gets the price minus the fee, and the account is deleted.
 2. No certificate by the deadline: the client gets the full balance back.
 3. Pass, client silent: the provider is paid after the window.
-4. Verifier fails: no automatic release, and a ruling is receipted (`RULING_OVERDUE` pages).
+4. Verifier fails: no automatic release, and a ruling is receipted (`RULING_OVERDUE` pages). The ruling is a refund: the arbiter and the client sign `dispute.refund`, the client gets the full balance, and the account is deleted.
 5. An early refund is `NOT_DUE`. A statement from a verifier who was not named is `NOT_A_PARTY`.

@@ -19,7 +19,7 @@ import {
 } from '../src/index.ts'
 import { assertDemoNetwork } from './network-guard.ts'
 import {
-  ASF_DEFAULT_RIPPLE, accountInfo, currencyHex, hex, innerHashes, iou, multisignBlob, sendSimple, serverFees, sleep, submit,
+  ASF_DEFAULT_RIPPLE, accountInfo, buildCloseBatch, combine, currencyHex, currentLedger, hex, innerHashes, iou, memo, multisignBlob, sendSimple, serverFees, sleep, submit,
   type Fees, type SubmitResult,
 } from '../src/xrpl-io.ts'
 
@@ -173,13 +173,28 @@ async function waitAged(client: Client, accounts: string[]): Promise<void> {
   }
 }
 
-function stmt(signer: Wallet, type: string, engagementId: string, claim: Json) {
+function stmt(signer: Wallet, type: string, engagementId: string, claim: Json, kind = 'INSPECTION') {
   const at = new Date().toISOString()
   return signStatement({
     v: 'eng.att/1', type, engagementId, subject: { item: 'job-1' }, claim,
     observedAt: at, issuedAt: at, nonce: `${type}-${Date.now()}-${signer.address.slice(1, 5)}`,
-    attester: { account: signer.address, kind: 'INSPECTION' },
+    attester: { account: signer.address, kind },
   }, signer)
+}
+
+/** dispute.refund: the arbiter rules for the client and signs with the client. The co-signer is not involved. */
+async function settleRefund(client: Client, eng: string, cast: JobCast, issuer: string, fees: Fees): Promise<SubmitResult> {
+  const lines = await client.request({ command: 'account_lines', account: eng, ledger_index: 'validated' })
+  const balance = lines.result.lines.find((l) => l.account === issuer)?.balance ?? PRICE
+  const seq = Number(((await accountInfo(client, eng))!.account_data as Json).Sequence)
+  const tx = buildCloseBatch({
+    eng, currency: CUR, issuer, payouts: [{ to: cast.client.address, value: balance }],
+    deleteTo: cast.service.address, seq, lastLedgerSequence: (await currentLedger(client)) + 20,
+    memos: [memo('eng/basis', 'dispute.refund')], fees, signatures: 2,
+  })
+  const r = await submit(client, combine([multisignBlob(cast.arbiter, tx), multisignBlob(cast.client, tx)]))
+  results.txs.push({ label: 'JE4 dispute.refund', hash: r.hash, final: r.final, explorer: `${EXPLORER}${r.hash}` })
+  return r
 }
 
 let apiBase = ''
@@ -377,14 +392,14 @@ async function main(): Promise<void> {
   await openAt(failed, accounts.fail)
   const failCert = await retryCall(client, 'fail', () => failed.certificate('fail'))
   record('JE4 certificate', 'named verifier fails', 'RECEIPTED', text(failCert), failCert.final === 'RECEIPTED')
-  const ruling = await retryCall(client, 'ruling', () => svc.ingest(failed.engagementId, stmt(arbiter, 'party.ruling/1', failed.engagementId, { outcome: 'refund' }))).then(() => 'receipted', (e) => (e as Error).message)
+  const ruling = await retryCall(client, 'ruling', () => svc.ingest(failed.engagementId, stmt(arbiter, 'party.ruling/1', failed.engagementId, { outcome: 'refund' }, 'ARBITER'))).then(() => 'receipted', (e) => (e as Error).message)
   record('JE4 ruling', 'a failed certificate opens a case', 'receipted', ruling, ruling === 'receipted')
 
   await openAt(refund, accounts.refund)
 
   log(`waiting ${INSPECT_SECS + 8}s for the delivery deadline and the client window`)
   await sleep((INSPECT_SECS + 8) * 1000)
-  await waitAged(client, [accounts.confirm.address, accounts.refund.address, accounts.silent.address])
+  await waitAged(client, [accounts.confirm.address, accounts.refund.address, accounts.silent.address, accounts.fail.address])
 
   const confirmed = await retryCall(client, 'release.confirm', () => confirm.releaseConfirm())
   const confirmPaid = confirmed.tx ? await payments(client, confirmed.tx) : []
@@ -410,6 +425,12 @@ async function main(): Promise<void> {
   const blockedFailing = (blocked.json.failing as string[] | undefined) ?? []
   const alert = await retryCall(client, 'overdue', () => svc.overdue(failed.engagementId))
   record('JE4 release', 'a failed verification does not release, and the dispute is open', 'no release notice, REFUSE AWAITING_RULING, RULING_OVERDUE', `notice=${notice?.outcome ?? 'none'} ${blocked.json.decision} ${blockedFailing.join(',')} alert=${alert?.alert ?? 'none'}`, !notice && blocked.json.decision === 'REFUSE' && blockedFailing.includes('AWAITING_RULING') && alert?.alert === 'RULING_OVERDUE')
+
+  // The ruling was a refund: the arbiter and the client settle it, so the failed deal's account does not stay funded.
+  const settled = await retryCall(client, 'dispute.refund', () => settleRefund(client, accounts.fail.address, cast, issuer, fees))
+  const refundedFail = (await payments(client, settled.hash)).find((p) => p.to === clientW.address)
+  const goneFail = await deleted(client, accounts.fail.address)
+  record('JE4 refund', 'the arbiter rules a refund and signs with the client', 'client gets the full 2.00 refund and the account is deleted', `${settled.final} client=${refundedFail?.value ?? 'none'} deleted=${goneFail}`, settled.final === 'tesSUCCESS' && Number(refundedFail?.value) === 2 && goneFail, { tx: settled.hash })
 
   save()
   const fails = (results.tests as Array<{ pass: boolean }>).filter((t) => !t.pass).length

@@ -573,6 +573,28 @@ describe('attester registry drift', () => {
     }
   })
 
+  it('logs nothing on restore for a closed deal whose slot changed', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'attester-drift-'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      put(dir, 'shipping.json', shippingFile)
+      put(dir, 'vendor.json', vendorFile)
+      const store = new MemoryStateStore()
+      const { svc } = service('2026-11-02T12:00:00Z', { registry: load(dir), store })
+      await svc.register(record(), mandate())
+      await svc.markClosed(ENG)
+      await svc.close()
+      put(dir, 'shipping.json', { ...shippingFile, status: 'deprecated' })
+      const reopened = await reopen(store, load(dir))
+      expect(warnings(warn)).toEqual([])
+      expect(reopened.engagement(ENG)?.engagementId).toBe(ENG)
+      await reopened.close()
+    } finally {
+      warn.mockRestore()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('logs nothing when the pinned slot still matches, including a legacy deal with no attester hashes', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'attester-drift-'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
