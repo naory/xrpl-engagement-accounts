@@ -159,6 +159,15 @@ describe('Arbiter collusion', () => {
     rec.parties = { ...rec.parties, arbiter: rec.parties.counterparty }
     await expect(svc.register(rec, hotel2Mandate())).rejects.toThrow(/NOT_NEUTRAL: .*ARBITER_IS_PARTY/)
   })
+  it('once the arbiter credential is gone, a new statement from the arbiter is refused REVOKED and not stored', async () => {
+    const source = new FixtureLedgerSource(hotel2Ledger())
+    const svc = new CosignerService({ signer: localSigner(W.cosigner), source, templates: [templates.hotel2], policies: [policies.baseline, policies.hotel2] })
+    await svc.register(hotel2Engagement(), hotel2Mandate())
+    source.snap.credentials = source.snap.credentials.filter((c) => c.subject !== W.arbiter.address)
+    const fromArbiter = statement(W.arbiter, { kind: 'ARBITER', type: 'party.issue/1', engagementId: ENG2, subject: { bookingId: 'ATL-60417' }, claim: { note: 'x' } })
+    await expect(svc.ingest(ENG2, fromArbiter)).rejects.toThrow(/^REVOKED: ARBITER_NOT_ACCREDITED/)
+    expect(svc.statements(ENG2)).toEqual([])
+  })
 })
 
 describe('Frivolous disputes / griefing', () => {

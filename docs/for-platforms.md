@@ -10,11 +10,11 @@ There is no mainnet deployment in this repository. `cosigner:local` accepts only
 
 The indexer is planned (`Indexer` (`docs/SCOPE.md:67`)). The arbiter service is planned (`Arbiter` (`docs/SCOPE.md:66`)). The `engagement` x402 scheme is planned (`engagement` (`docs/SCOPE.md:68`)). The facilitator store and the open-stage rules are planned (`Facilitator` (`docs/SCOPE.md:65`)). Sponsored accounts, on-ledger cosign, and Smart Escrows are Research (`Research` (`docs/SCOPE.md:69`)).
 
-A stay of 15 nights or more is not refused at registration. `registerLocked` rejects the terms only when `stayTermsFindings` returns a problem (`stayTermsFindings` (`packages/cosigner/src/service.ts:1633-1668`)). The 14-night cap and the Ticket figures are in [Per-deal costs](costs.md) (`stayTermsFindings` (`docs/costs.md:17`)).
+A stay of 15 nights or more is not refused at registration. `registerLocked` rejects the terms only when `stayTermsFindings` returns a problem (`stayTermsFindings` (`packages/cosigner/src/service.ts:1657-1692`)). The 14-night cap and the Ticket figures are in [Per-deal costs](costs.md) (`stayTermsFindings` (`docs/costs.md:17`)).
 
 `signerProviderFromEnv` throws when `COSIGNER_KEY_SOURCE` is `kms`. No KMS or HSM provider is bundled (`COSIGNER_KEY_SOURCE` (`packages/cosigner/src/keys.ts:31`)). `KmsSeedStore` is a comment, not a class (`KmsSeedStore` (`packages/cosigner/src/pool.ts:64`)).
 
-`neutralityFindings` runs from `registerLocked` (`neutralityFindings` (`packages/cosigner/src/service.ts:429`)). `decide` is a separate entry point (`decide` (`packages/cosigner/src/service.ts:499`)). The trust model records that `decide` does not run the check again (`decide` (`docs/trust-model.md:113`)).
+`neutralityFindings` runs from `registerLocked` (`neutralityFindings` (`packages/cosigner/src/service.ts:439`)). `decide` is a separate entry point (`decide` (`packages/cosigner/src/service.ts:509`)). `ingest` and `decide` re-check the arbiter's credential through `revokedFindings` (`packages/cosigner/src/service.ts:333`), forward-only.
 
 This repository does not submit `CredentialDelete` (`CredentialDelete` (`docs/spec/attestations.md:3`)). What that leaves on an open deal is the revocation section below.
 
@@ -40,7 +40,7 @@ The co-signer reads `MemoType` and stores the memo only when that type decodes t
 
 The arbiter in the hotel demo is a key. The script funds an account, and that account signs (`arbiter` (`packages/cosigner/demo/hotel-testnet.ts:112`)). No arbiter-service package is shipped; the component is planned (`Arbiter` (`docs/SCOPE.md:66`)).
 
-`ruling` closes with the arbiter and one party (`ruling` (`packages/cosigner/src/hotel/flow.ts:433`)). It multisigns those two keys (`multisignBlob` (`packages/cosigner/src/hotel/flow.ts:439`)) and submits that blob (`submit` (`packages/cosigner/src/hotel/flow.ts:441`)). `settle.ruling` has `enforcement` `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` skips an outcome whose `enforcement` is `none` (`signsStage` (`packages/cosigner/src/service.ts:1145`), `enforcement` (`packages/cosigner/src/service.ts:1148`)).
+`ruling` closes with the arbiter and one party (`ruling` (`packages/cosigner/src/hotel/flow.ts:433`)). It multisigns those two keys (`multisignBlob` (`packages/cosigner/src/hotel/flow.ts:439`)) and submits that blob (`submit` (`packages/cosigner/src/hotel/flow.ts:441`)). `settle.ruling` has `enforcement` `none` (`enforcement` (`templates/hotel@2.json:16`)). `signsStage` skips an outcome whose `enforcement` is `none` (`signsStage` (`packages/cosigner/src/service.ts:1169`), `enforcement` (`packages/cosigner/src/service.ts:1172`)).
 
 ## Who holds which keys
 

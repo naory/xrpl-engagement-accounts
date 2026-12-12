@@ -138,7 +138,7 @@ The open Batch is Payment (buyer, via BatchSigners), then `SignerListSet` (3/3/4
 
 **Why the defaults are advisory.**
 - Arbiter + party already reaches 7, so V12 rejects declaring `ledger` (`packages/core/src/template.ts:321-330`).
-- `signsStage` gives advisory stages a signed decision record and no ledger signature (`packages/cosigner/src/service.ts:1030-1038`, `:996`).
+- `signsStage` gives advisory stages a signed decision record and no ledger signature (`packages/cosigner/src/service.ts:1169-1173`, `:1137`).
 - This is the same pattern as hotel's advisory `ruling.default` (`policies/hotel@2.0.0.json:435-436`; `packages/cosigner/src/hotel/flow.ts:430-442`).
 
 ### 3.2 Flow: notice → on-demand proposal → ordered signing → relay
@@ -160,17 +160,17 @@ ledger: Batch tesSUCCESS → payouts, trust line removed, AccountDelete → noti
 ```
 
 **Notice (`cosigner.timeout/1`), long-lived.**
-- Envelope: the same as `cosigner.receipt/1` (`service.ts:464-472`), signed with the co-signer key. No registry entry is needed: `cosigner.receipt/1` isn't registered either (`packages/policy/src/pipeline.ts:17-45`).
+- Envelope: the same as `cosigner.receipt/1` (`service.ts:579-587`), signed with the co-signer key. No registry entry is needed: `cosigner.receipt/1` isn't registered either (`packages/policy/src/pipeline.ts:17-45`).
 - Fields: `{ engagementId, outcome, timer, dueAt, ledger: {index, hash, closeTime}, facts: { shipped, disputeOpen, balance }, signerSets }`.
 - It says only that an outcome is due. It authorizes nothing: the arbiter re-checks everything (§3.4).
 - **Finality [inference]:**
   - A shipment after `shipBy` is `LATE`, and so is a dispute after `inspectBy` (windows `templates/marketplace-escrow@1.json:154-157`).
-  - Per-engagement serialization (`service.ts:931-937`) orders any intake before the notice.
+  - Per-engagement serialization (`service.ts:1059-1065`) orders any intake before the notice.
   - So once a notice is due it stays due. Only the balance can change the payout, and the proposal reads the balance fresh.
 
 **Repeats and log growth.**
-- The notice is re-sent every `params.timeoutRepeat` (proposed 24 h, like `rulingOverdueRepeat`), with bounded webhook retry on the `noteAlertDelivery` pattern (`service.ts:1159-1182`), until the account is deleted.
-- A re-send with an identical fingerprint (`outcome + facts`) isn't written to the decision log again. That's the same approach as `logTickRefusal` (`packages/cosigner/src/service.ts:974-984`).
+- The notice is re-sent every `params.timeoutRepeat` (proposed 24 h, like `rulingOverdueRepeat`), with bounded webhook retry on the `noteAlertDelivery` pattern (`service.ts:1579-1602`), until the account is deleted.
+- A re-send with an identical fingerprint (`outcome + facts`) isn't written to the decision log again. That's the same approach as `logTickRefusal` (`packages/cosigner/src/service.ts:1024-1034`).
 - **`decide()` runs only on proposal pull**, so a deal waiting on an offline party doesn't add a decision record every round. This fixes [DL]'s log-growth item.
 
 ### 3.3 Proposal: exact bytes and validity
@@ -200,10 +200,10 @@ Built by the co-signer with `buildCloseBatch` in its live branch (`packages/ledg
 1. `proposedTxHash` must name a proposal this service built. Otherwise `UNKNOWN_PROPOSAL`.
 2. **Never reuse a stale proposal.** Refuse `EXPIRED` once `LastLedgerSequence ≤` the current validated index. Refuse `STALE` when the validated `Sequence` or balance differs from build time, or when `currentIndex − builtAtLedger > N` (N = `params.proposalMaxAge` = 20).
 3. Verify each `signerBlob` with the same checks `storePresigned` uses for multisignatures, minus the Ticket rule:
-   - exact transaction (`unsigned`, `service.ts:741-742`);
-   - account matches (`:744`);
-   - signer is in an allowed set for the outcome, each account once (`:750-753`);
-   - `deriveAddress` + `verify(encodeForMultisigning)` (`:754-760`).
+   - exact transaction (`unsigned`, `service.ts:870`);
+   - account matches (`:872`);
+   - signer is in an allowed set for the outcome, each account once (`:877-881`);
+   - `deriveAddress` + `verify(encodeForMultisigning)` (`:882-888`).
 4. **Order:** the winner's signature (or, under Option (a), either party's) must be stored before an arbiter signature is accepted. An arbiter blob that arrives first gets `ORDER`. **Whichever party signs first, the payout is verified for the winner:** the refund must be the whole balance to the buyer (MR4), and the release must pay the seller price − fee with any surplus swept to the buyer (ML6). The proposal was built and checked that way, and the relay refuses any blob whose transaction hash differs from it.
 5. At quorum, combine (`xrpl-io.ts:99-101`), submit, wait until validated, and return `{hash, final}`. If the result is `tec`, `tef` or `tel`, the proposal is dead. It is never resubmitted, and a fresh pull is required. (`tem` can't happen for a proposal the service built; if it does, it is a bug, the proposal is dead too, and ops are paged.)
 6. **Auth and delivery scope (v1).**
@@ -220,7 +220,7 @@ The arbiter is automated and always on (D6). It **must not** trust the notice or
 
 1. **Its own validated-ledger read**, from its own node or endpoint (the `XrplLedgerSource` snapshot shape, `packages/cosigner/src/snapshot.ts`).
 2. **Its own `decide()`** (`packages/policy/src/decide.ts`) for the stage, with:
-   - the policy layers pinned by hash at register (`service.ts:305-317`);
+   - the policy layers pinned by hash at register (`service.ts:449`, `packages/cosigner/src/store/restore.ts:15`);
    - the engagement record;
    - its own ledger snapshot;
    - statements it verified itself.
@@ -241,7 +241,7 @@ The arbiter is automated and always on (D6). It **must not** trust the notice or
 
    A Credential alone, a balance alone, a Credential created after `inspectBy`, or an expired Credential does **not** block release. That closes two DoS vectors: the buyer self-issuing `ENG/DISPUTE` after `inspectBy` with no bond, and anyone sending ≥ 0.5 RLUSD to the account.
 5. **Shipment:**
-   - The template declares the proof (`deliveryProof` at `templates/marketplace-escrow@1.json:144`): attester slot `shipping`, statement `shipping.shipped/1`, Credential `ENG/ATTESTER/SHIPPING`. Check 5 reads that block. It is not hardcoded to shipping. Registration refuses a `deliveryProof.statementType` that a party may sign, anything other than `selfAttest: "never"` in the statement registry (`selfAttest` (`packages/cosigner/src/service.ts:1781`)), so a party cannot post the proof first and block the real one as `ALREADY_SHIPPED`.
+   - The template declares the proof (`deliveryProof` at `templates/marketplace-escrow@1.json:144`): attester slot `shipping`, statement `shipping.shipped/1`, Credential `ENG/ATTESTER/SHIPPING`. Check 5 reads that block. It is not hardcoded to shipping. Registration refuses a `deliveryProof.statementType` that a party may sign, anything other than `selfAttest: "never"` in the statement registry (`selfAttest` (`packages/cosigner/src/service.ts:1805`)), so a party cannot post the proof first and block the real one as `ALREADY_SHIPPED`.
    - Every statement of that type must verify against an account named in `record.attesters.shipping.accounts` (`verifyStatement`; the signer is that account's key). A receipted proof is held to the key that signed it at receipt, so a carrier that later rotates its RegularKey or disables its master key does not block the timeout (`proofKeyAuthorized` (`packages/cosigner/src/timeout-arbiter.ts:83`)). The deny list is forward-only: it does not reach a proof receipted before the account was listed. That rules out a forged shipment. A statement of another type is not this check.
    - **Residual [inference]:** a compromised co-signer could *withhold* a genuine shipment to force a refund. Mitigation: the seller, or the carrier, can hand the arbiter the carrier statement and its `cosigner.receipt/1` directly. A receipted shipment shown to the arbiter overrides the notice.
 6. **Payees:** exactly the record's parties and fee account (B6 `allowedDestinations`; ML6/MR4 amounts).
@@ -410,7 +410,7 @@ stateDiagram-v2
 | Proposal | new `proposeTimeout(id, outcome)` | Fresh validated read → `buildCloseBatch` live (§3.3) → `decideDraft` (advisory record, `:950-1000`) → persist the proposal `{hash, builtAtLedger, LLS, sequence, balance}` |
 | Relay | new `submitTimeoutSignature(id, hash, blob)` | Rules 1–5 (§3.3). Signature checks reuse `service.ts:741-760`; combine + submit via an injected submitter (server: `submitUntilValidated` pattern, `scheduler.ts:32-38`) |
 | Option (b) only | in `timeouts()` | `TIMEOUT_UNSETTLED` alert after `timeoutUnsettledAfter`, repeating, through `onAlert` |
-| Account-gone close | `scheduler.ts:63-78` | Today it only happens when `svc.hasPendingDefaults(id)` (`:65`; `service.ts:242-245`). Make it `hasPendingDefaults(id) \|\| svc.isLiveSigning(id)`, reusing `timeouts()`'s snapshot result, so **non-live templates get no extra ledger reads** |
+| Account-gone close | `scheduler.ts:63-78` | Today it only happens when `svc.hasPendingDefaults(id)` (`:65`; `service.ts:311-313`). Make it `hasPendingDefaults(id) \|\| svc.isLiveSigning(id)`, reusing `timeouts()`'s snapshot result, so **non-live templates get no extra ledger reads** |
 | Scheduler hook | `scheduler.ts:7-16`, `:106-128` | `onTimeout(id, notice)`; `timeoutOne` beside `alertOne` |
 | Server | `server.ts:12-16` routes, `:61-84`, `:316-335` | `GET /v1/engagements/:id/timeout` (latest notice); `POST …/timeout/proposal`; `POST …/timeout/signatures`; `COSIGNER_TIMEOUT_WEBHOOK` (backoff `:62`). Single bearer token as today (§3.3 rule 6) |
 | Pre-signed paths | `service.ts:715-892`; `server.ts:15-16`, `:189-196` | Kept for hotel. For live deals, `storePresigned` → `NOT_PRESIGNED` (`:727`) and `tick()` → `[]` (`:824`). Pin both with a test |
